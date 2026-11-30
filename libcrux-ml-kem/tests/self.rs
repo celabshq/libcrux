@@ -155,7 +155,7 @@ macro_rules! impl_consistency_incremental {
             key_pair.pk1_bytes(&mut pk1_bytes).unwrap();
 
             let mut pk2_bytes = [0u8; pk2_len()];
-            key_pair.pk2_bytes(&mut pk2_bytes);
+            key_pair.pk2_bytes(&mut pk2_bytes).unwrap();
 
             // Check that the keys are the same
             assert_eq!(pk1_bytes, pk1(&key_pair_bytes));

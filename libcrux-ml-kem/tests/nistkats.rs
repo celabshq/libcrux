@@ -184,7 +184,7 @@ macro_rules! impl_kats {
                     incremental_key_pair.pk1_bytes(&mut pk1_bytes).unwrap();
 
                     let mut pk2_bytes = [0u8; incremental::pk2_len()];
-                    incremental_key_pair.pk2_bytes(&mut pk2_bytes);
+                    incremental_key_pair.pk2_bytes(&mut pk2_bytes).unwrap();
 
                     let (ct1, ct2, incremental_shared_secret) = {
                         let pk1 = incremental::PublicKey1::try_from(&pk1_bytes as &[u8]).unwrap();

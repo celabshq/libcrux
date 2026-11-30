@@ -6,6 +6,7 @@ use ind_cpa::unpacked::IndCpaPublicKeyUnpacked;
 
 use super::*;
 use crate::{
+    constants::BYTES_PER_RING_ELEMENT,
     ind_cca::unpacked::MlKemKeyPairUnpacked,
     ind_cpa::{deserialize_vector, serialize_vector},
     polynomial::{vec_from_bytes, vec_to_bytes},
@@ -37,10 +38,8 @@ pub trait IncrementalKeyPair {
 
     /// Get the [`PublicKey2`] from this key pair as bytes.
     ///
-    /// The output `bytes` have to be at least K * 16 * 32 bytes long.
-    ///
-    /// **PANICS:** if the output `bytes` are too short.
-    fn pk2_bytes(&self, bytes: &mut [u8]);
+    /// The output `bytes` have to be at least K * 12 * 32 bytes long.
+    fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 }
 
 impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpacked<K, Vector> {
@@ -55,8 +54,18 @@ impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpa
         Ok(())
     }
 
-    fn pk2_bytes(&self, bytes: &mut [u8]) {
-        serialize_vector(&self.public_key.ind_cpa_public_key.t_as_ntt, bytes);
+    fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
+        let len = K * BYTES_PER_RING_ELEMENT;
+        if bytes.len() < len {
+            return Err(Error::InvalidOutputLength);
+        }
+
+        serialize_vector(
+            &self.public_key.ind_cpa_public_key.t_as_ntt,
+            &mut bytes[..len],
+        );
+
+        Ok(())
     }
 }
 
