@@ -744,7 +744,7 @@ pub(crate) mod kyber {
 ///     // THIS ONE IS NOT!
 ///     let mut rng = ::rand::rng();
 ///
-///     let key_pair = KeyPairCompressedBytes::generate(&mut rng);
+///     let key_pair = KeyPairCompressedBytes::generate(&mut rng).unwrap();
 ///
 ///     // Get pk1 and pk2 to send to the other party.
 ///     let pk1 = key_pair.pk1();
