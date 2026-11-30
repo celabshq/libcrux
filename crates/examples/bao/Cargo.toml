@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "libcrux-example"
+version = "0.1.0"
+
+[dependencies]
+libcrux-curve25519 = { version = "0.0.10", default-features = false }
+libcrux-ml-kem = { version = "0.0.12", features = [
+    "mlkem768",
+], default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+
+[workspace]
