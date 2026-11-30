@@ -248,6 +248,30 @@ impl_consistency_incremental!(consistency_incremental_768, libcrux_ml_kem::mlkem
 #[cfg(all(feature = "mlkem1024", feature = "incremental"))]
 impl_consistency_incremental!(consistency_incremental_1024, libcrux_ml_kem::mlkem1024);
 
+/// Too short buffers are errors, also in debug builds.
+#[cfg(all(feature = "mlkem768", feature = "incremental"))]
+#[test]
+fn incremental_short_buffers() {
+    use libcrux_ml_kem::mlkem768::incremental::*;
+
+    let key_pair = KeyPairBytes::from_seed([1u8; 64]);
+    let pk1 = key_pair.pk1();
+    let mut state = [0u8; encaps_state_len()];
+    let mut shared_secret = [0u8; shared_secret_size()];
+    assert!(encapsulate1(&[1u8; 10], [2u8; 32], &mut state, &mut shared_secret).is_err());
+    assert!(encapsulate1(pk1, [2u8; 32], &mut state[..10], &mut shared_secret).is_err());
+    assert!(encapsulate1(pk1, [2u8; 32], &mut state, &mut shared_secret[..10]).is_err());
+    assert!(generate_key_pair([1u8; 64], &mut [0u8; 10]).is_err());
+
+    let ct1 = Ciphertext1 {
+        value: [0u8; Ciphertext1::len()],
+    };
+    let ct2 = Ciphertext2 {
+        value: [0u8; Ciphertext2::len()],
+    };
+    assert!(decapsulate_incremental_key(&key_pair.as_ref()[..10], &ct1, &ct2).is_err());
+}
+
 fn modify_ciphertext<const LEN: usize>(ciphertext: MlKemCiphertext<LEN>) -> MlKemCiphertext<LEN> {
     let mut raw_ciphertext = [0u8; LEN];
     raw_ciphertext.copy_from_slice(ciphertext.as_ref());

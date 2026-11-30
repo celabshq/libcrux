@@ -250,7 +250,6 @@ pub(crate) fn encapsulate1_serialized<
     state: &mut [u8],
     shared_secret: &mut [u8],
 ) -> Result<Ciphertext1<C1_SIZE>, Error> {
-    debug_assert!(shared_secret.len() >= SHARED_SECRET_SIZE);
     if shared_secret.len() < SHARED_SECRET_SIZE {
         return Err(Error::InvalidOutputLength);
     }

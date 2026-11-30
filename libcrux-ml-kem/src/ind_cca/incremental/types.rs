@@ -45,7 +45,6 @@ pub trait IncrementalKeyPair {
 
 impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpacked<K, Vector> {
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(bytes.len() >= 64);
         if bytes.len() < 64 {
             return Err(Error::InvalidOutputLength);
         }
@@ -203,7 +202,6 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
 
     /// Get the state as bytes
     pub fn to_bytes(self, state: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(state.len() >= Self::num_bytes());
         if state.len() < Self::num_bytes() {
             return Err(Error::InvalidOutputLength);
         }
@@ -222,7 +220,6 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
 
     /// Build a state from bytes
     pub fn try_from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        debug_assert!(bytes.len() >= Self::num_bytes());
         if bytes.len() < Self::num_bytes() {
             return Err(Error::InvalidInputLength);
         }
@@ -359,7 +356,6 @@ fn write(out: &mut [u8], value: &[u8], offset: &mut usize) {
 impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LEN, Vector> {
     /// Get [`PublicKey1`] as bytes.
     pub fn pk1_bytes(&self, pk1: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(pk1.len() >= PublicKey1::len());
         if pk1.len() < PublicKey1::len() {
             return Err(Error::InvalidOutputLength);
         }
@@ -394,7 +390,6 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
     ///
     /// `key` must be at least of length `num_bytes()`
     pub fn to_bytes(&self, key: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(key.len() >= Self::num_bytes());
         if key.len() < Self::num_bytes() {
             return Err(Error::InvalidInputLength);
         }
@@ -453,7 +448,6 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
     ///
     /// `key` must be at least of length `num_bytes()`
     pub fn from_bytes(key: &[u8]) -> Result<Self, Error> {
-        debug_assert!(key.len() >= Self::num_bytes());
         if key.len() < Self::num_bytes() {
             return Err(Error::InvalidInputLength);
         }
