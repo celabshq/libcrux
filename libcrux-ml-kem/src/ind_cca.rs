@@ -926,7 +926,7 @@ pub(crate) mod unpacked {
         Hasher: Hash<K>,
         Scheme: Variant,
     >(
-        mut randomness: [u8; KEY_GENERATION_SEED_SIZE],
+        randomness: &[u8; KEY_GENERATION_SEED_SIZE],
         out: &mut MlKemKeyPairUnpacked<K, Vector>,
     ) {
         let ind_cpa_keypair_randomness = &randomness[0..CPA_PKE_KEY_GENERATION_SEED_SIZE];
@@ -969,7 +969,6 @@ pub(crate) mod unpacked {
         );
         out.public_key.public_key_hash = Hasher::H(&pk_serialized);
         out.private_key.implicit_rejection_value = implicit_rejection_value.try_into().unwrap();
-        randomness.zeroize();
     }
 
     // Encapsulate with Unpacked Public Key

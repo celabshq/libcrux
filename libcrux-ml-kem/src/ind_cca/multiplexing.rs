@@ -80,10 +80,10 @@ pub(crate) fn kyber_generate_keypair<
     const ETA1: usize,
     const ETA1_RANDOMNESS_SIZE: usize,
 >(
-    mut randomness: [u8; KEY_GENERATION_SEED_SIZE],
+    randomness: &[u8; KEY_GENERATION_SEED_SIZE],
 ) -> MlKemKeyPair<PRIVATE_KEY_SIZE, PUBLIC_KEY_SIZE> {
     // Runtime feature detection.
-    let result = if libcrux_platform::simd256_support() {
+    if libcrux_platform::simd256_support() {
         kyber_generate_keypair_avx2::<
             K,
             CPA_PRIVATE_KEY_SIZE,
@@ -91,7 +91,7 @@ pub(crate) fn kyber_generate_keypair<
             PUBLIC_KEY_SIZE,
             ETA1,
             ETA1_RANDOMNESS_SIZE,
-        >(&randomness)
+        >(randomness)
     } else if libcrux_platform::simd128_support() {
         kyber_generate_keypair_neon::<
             K,
@@ -100,7 +100,7 @@ pub(crate) fn kyber_generate_keypair<
             PUBLIC_KEY_SIZE,
             ETA1,
             ETA1_RANDOMNESS_SIZE,
-        >(&randomness)
+        >(randomness)
     } else {
         instantiations::portable::kyber_generate_keypair::<
             K,
@@ -109,10 +109,8 @@ pub(crate) fn kyber_generate_keypair<
             PUBLIC_KEY_SIZE,
             ETA1,
             ETA1_RANDOMNESS_SIZE,
-        >(&randomness)
-    };
-    randomness.zeroize();
-    result
+        >(randomness)
+    }
 }
 
 #[cfg_attr(hax, hax_lib::requires(fstar!(r#"Spec.MLKEM.is_rank $K /\
@@ -179,9 +177,9 @@ pub(crate) fn kyber_encapsulate<
     const ETA2_RANDOMNESS_SIZE: usize,
 >(
     public_key: &MlKemPublicKey<PUBLIC_KEY_SIZE>,
-    mut randomness: [u8; SHARED_SECRET_SIZE],
+    randomness: &[u8; SHARED_SECRET_SIZE],
 ) -> (MlKemCiphertext<CIPHERTEXT_SIZE>, MlKemSharedSecret) {
-    let result = if libcrux_platform::simd256_support() {
+    if libcrux_platform::simd256_support() {
         kyber_encapsulate_avx2::<
             K,
             CIPHERTEXT_SIZE,
@@ -196,7 +194,7 @@ pub(crate) fn kyber_encapsulate<
             ETA1_RANDOMNESS_SIZE,
             ETA2,
             ETA2_RANDOMNESS_SIZE,
-        >(public_key, &randomness)
+        >(public_key, randomness)
     } else if libcrux_platform::simd128_support() {
         kyber_encapsulate_neon::<
             K,
@@ -212,7 +210,7 @@ pub(crate) fn kyber_encapsulate<
             ETA1_RANDOMNESS_SIZE,
             ETA2,
             ETA2_RANDOMNESS_SIZE,
-        >(public_key, &randomness)
+        >(public_key, randomness)
     } else {
         instantiations::portable::kyber_encapsulate::<
             K,
@@ -228,10 +226,8 @@ pub(crate) fn kyber_encapsulate<
             ETA1_RANDOMNESS_SIZE,
             ETA2,
             ETA2_RANDOMNESS_SIZE,
-        >(public_key, &randomness)
-    };
-    randomness.zeroize();
-    result
+        >(public_key, randomness)
+    }
 }
 
 #[cfg_attr(hax, hax_lib::requires(fstar!(r#"Spec.MLKEM.is_rank $K /\

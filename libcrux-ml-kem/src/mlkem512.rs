@@ -355,7 +355,7 @@ macro_rules! instantiate {
                             CPA_PKE_PUBLIC_KEY_SIZE,
                             ETA1,
                             ETA1_RANDOMNESS_SIZE,
-                        >(randomness, key_pair);
+                        >(&randomness, key_pair);
                         randomness.zeroize();
                 }
 
@@ -642,7 +642,7 @@ pub(crate) mod kyber {
             CPA_PKE_PUBLIC_KEY_SIZE,
             ETA1,
             ETA1_RANDOMNESS_SIZE,
-        >(randomness);
+        >(&randomness);
         randomness.zeroize();
         result
     }
@@ -670,7 +670,7 @@ pub(crate) mod kyber {
             ETA1_RANDOMNESS_SIZE,
             ETA2,
             ETA2_RANDOMNESS_SIZE,
-        >(public_key, randomness);
+        >(public_key, &randomness);
         randomness.zeroize();
         result
     }

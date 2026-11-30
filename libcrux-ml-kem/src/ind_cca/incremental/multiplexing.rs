@@ -76,7 +76,7 @@ pub(crate) mod alloc {
         const ETA1: usize,
         const ETA1_RANDOMNESS_SIZE: usize,
     >(
-        randomness: [u8; KEY_GENERATION_SEED_SIZE],
+        randomness: &[u8; KEY_GENERATION_SEED_SIZE],
     ) -> Box<dyn Keys> {
         if libcrux_platform::simd256_support() {
             // This is only unsafe on avx2 platforms
@@ -129,7 +129,7 @@ pub(crate) mod alloc {
         const ETA2_RANDOMNESS_SIZE: usize,
     >(
         public_key_part: &PublicKey1,
-        randomness: [u8; SHARED_SECRET_SIZE],
+        randomness: &[u8; SHARED_SECRET_SIZE],
     ) -> (
         Ciphertext1<C1_SIZE>,
         Box<dyn State>,
@@ -326,7 +326,7 @@ pub(crate) fn generate_keypair<
     const ETA1: usize,
     const ETA1_RANDOMNESS_SIZE: usize,
 >(
-    randomness: [u8; KEY_GENERATION_SEED_SIZE],
+    randomness: &[u8; KEY_GENERATION_SEED_SIZE],
     key_pair: &mut [u8],
 ) -> Result<(), Error> {
     if libcrux_platform::simd256_support() {
@@ -381,7 +381,7 @@ pub(crate) fn generate_keypair_compressed<
     const ETA1_RANDOMNESS_SIZE: usize,
     const KEYPAIR_LEN: usize,
 >(
-    randomness: [u8; KEY_GENERATION_SEED_SIZE],
+    randomness: &[u8; KEY_GENERATION_SEED_SIZE],
     key_pair: &mut [u8; KEYPAIR_LEN],
 ) {
     if libcrux_platform::simd256_support() {
@@ -476,7 +476,7 @@ pub(crate) fn encapsulate1<
     const ETA2_RANDOMNESS_SIZE: usize,
 >(
     public_key_part: &PublicKey1,
-    randomness: [u8; SHARED_SECRET_SIZE],
+    randomness: &[u8; SHARED_SECRET_SIZE],
     state: &mut [u8],
     shared_secret: &mut [u8],
 ) -> Result<Ciphertext1<C1_SIZE>, Error> {

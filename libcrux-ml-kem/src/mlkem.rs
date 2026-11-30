@@ -92,7 +92,7 @@ macro_rules! impl_incr_key_size {
                     RANKED_BYTES_PER_RING_ELEMENT,
                     ETA1,
                     ETA1_RANDOMNESS_SIZE,
-                >(randomness);
+                >(&randomness);
                 randomness.zeroize();
                 result
             }
@@ -112,7 +112,7 @@ macro_rules! impl_incr_key_size {
                     ETA1_RANDOMNESS_SIZE,
                     ETA2,
                     ETA2_RANDOMNESS_SIZE,
-                >(public_key_part, randomness);
+                >(public_key_part, &randomness);
                 randomness.zeroize();
                 result
             }
@@ -240,7 +240,7 @@ macro_rules! impl_incr_key_size {
                 RANKED_BYTES_PER_RING_ELEMENT,
                 ETA1,
                 ETA1_RANDOMNESS_SIZE,
-            >(randomness, key_pair);
+            >(&randomness, key_pair);
             randomness.zeroize();
             result
         }
@@ -332,7 +332,7 @@ macro_rules! impl_incr_key_size {
                 ETA1,
                 ETA1_RANDOMNESS_SIZE,
                 COMPRESSED_KEYPAIR_LEN,
-            >(randomness, key_pair);
+            >(&randomness, key_pair);
             randomness.zeroize();
         }
 
@@ -388,7 +388,7 @@ macro_rules! impl_incr_key_size {
                 ETA1_RANDOMNESS_SIZE,
                 ETA2,
                 ETA2_RANDOMNESS_SIZE,
-            >(&public_key_part, randomness, state, shared_secret),
+            >(&public_key_part, &randomness, state, shared_secret),
             };
             randomness.zeroize();
             result
@@ -426,7 +426,7 @@ macro_rules! impl_incr_key_size {
                     ETA1_RANDOMNESS_SIZE,
                     ETA2,
                     ETA2_RANDOMNESS_SIZE,
-                >(&public_key_part, *randomness, state, shared_secret)
+                >(&public_key_part, &*randomness, state, shared_secret)
             }
         }
 
@@ -526,9 +526,9 @@ macro_rules! impl_incr_platform {
             const ETA1: usize,
             const ETA1_RANDOMNESS_SIZE: usize,
         >(
-            mut randomness: [u8; KEY_GENERATION_SEED_SIZE],
+            randomness: &[u8; KEY_GENERATION_SEED_SIZE],
         ) -> MlKemKeyPairUnpacked<K, $vector> {
-            let result = super::generate_keypair::<
+            super::generate_keypair::<
                 K,
                 CPA_PRIVATE_KEY_SIZE,
                 PRIVATE_KEY_SIZE,
@@ -537,9 +537,7 @@ macro_rules! impl_incr_platform {
                 ETA1_RANDOMNESS_SIZE,
                 $vector,
                 $hash,
-            >(randomness);
-            randomness.zeroize();
-            result
+            >(randomness)
         }
 
         $(#[$meta])*
@@ -553,10 +551,10 @@ macro_rules! impl_incr_platform {
             const ETA1: usize,
             const ETA1_RANDOMNESS_SIZE: usize,
         >(
-            mut randomness: [u8; KEY_GENERATION_SEED_SIZE],
+            randomness: &[u8; KEY_GENERATION_SEED_SIZE],
             key_pair: &mut [u8],
         ) -> Result<(), Error> {
-            let result = if key_pair.len() < KeyPair::<K, PK2_LEN, $vector>::num_bytes() {
+            if key_pair.len() < KeyPair::<K, PK2_LEN, $vector>::num_bytes() {
                 Err(Error::InvalidOutputLength)
             } else {
                 super::generate_keypair_serialized::<
@@ -570,9 +568,7 @@ macro_rules! impl_incr_platform {
                 $vector,
                 $hash,
             >(randomness, key_pair)
-            };
-            randomness.zeroize();
-            result
+            }
         }
 
         $(#[$meta])*
@@ -587,7 +583,7 @@ macro_rules! impl_incr_platform {
             const ETA1_RANDOMNESS_SIZE: usize,
             const COMPRESSED_KEYPAIR_LEN: usize,
         >(
-            mut randomness: [u8; KEY_GENERATION_SEED_SIZE],
+            randomness: &[u8; KEY_GENERATION_SEED_SIZE],
             key_pair: &mut [u8; COMPRESSED_KEYPAIR_LEN],
         ) {
             super::generate_keypair_compressed::<
@@ -602,7 +598,6 @@ macro_rules! impl_incr_platform {
                 $vector,
                 $hash,
             >(randomness, key_pair);
-            randomness.zeroize();
         }
 
         $(#[$meta])*
@@ -634,13 +629,13 @@ macro_rules! impl_incr_platform {
             const ETA2_RANDOMNESS_SIZE: usize,
         >(
             public_key_part: &PublicKey1,
-            mut randomness: [u8; SHARED_SECRET_SIZE],
+            randomness: &[u8; SHARED_SECRET_SIZE],
         ) -> (
             Ciphertext1<C1_SIZE>,
             EncapsState<K, $vector>,
             [u8; SHARED_SECRET_SIZE],
         ) {
-            let result = super::encapsulate1::<
+            super::encapsulate1::<
                 K,
                 CIPHERTEXT_SIZE,
                 C1_SIZE,
@@ -652,9 +647,7 @@ macro_rules! impl_incr_platform {
                 ETA2_RANDOMNESS_SIZE,
                 $vector,
                 $hash,
-            >(public_key_part, randomness);
-            randomness.zeroize();
-            result
+            >(public_key_part, randomness)
         }
 
         $(#[$meta])*
@@ -670,11 +663,11 @@ macro_rules! impl_incr_platform {
             const ETA2_RANDOMNESS_SIZE: usize,
         >(
             public_key_part: &PublicKey1,
-            mut randomness: [u8; SHARED_SECRET_SIZE],
+            randomness: &[u8; SHARED_SECRET_SIZE],
             state: &mut [u8],
             shared_secret: &mut [u8],
         ) -> Result<Ciphertext1<C1_SIZE>, Error> {
-            let result = super::encapsulate1_serialized::<
+            super::encapsulate1_serialized::<
                 K,
                 CIPHERTEXT_SIZE,
                 C1_SIZE,
@@ -686,9 +679,7 @@ macro_rules! impl_incr_platform {
                 ETA2_RANDOMNESS_SIZE,
                 $vector,
                 $hash,
-            >(public_key_part, randomness, state, shared_secret);
-            randomness.zeroize();
-            result
+            >(public_key_part, randomness, state, shared_secret)
         }
 
         $(#[$meta])*
