@@ -202,7 +202,7 @@ macro_rules! impl_consistency_incremental {
 
             // The initiator decapsulates the two ciphertexts.
             // Alloc (platform dependent keys)
-            let shared_secret_decaps = alloc::decapsulate(key_pair.as_ref(), &ct1, &ct2);
+            let shared_secret_decaps = alloc::decapsulate(key_pair.as_ref(), &ct1, &ct2).unwrap();
             // Serialized key
             let shared_secret_decaps2 =
                 decapsulate_incremental_key(&key_pair_bytes, &ct1, &ct2).unwrap();
@@ -270,6 +270,55 @@ fn incremental_short_buffers() {
         value: [0u8; Ciphertext2::len()],
     };
     assert!(decapsulate_incremental_key(&key_pair.as_ref()[..10], &ct1, &ct2).is_err());
+}
+
+/// Keys and states of one parameter set are rejected by another.
+#[cfg(all(
+    feature = "mlkem512",
+    feature = "mlkem768",
+    feature = "incremental",
+    feature = "alloc"
+))]
+#[test]
+fn incremental_alloc_parameter_set_mismatch() {
+    use libcrux_ml_kem::{mlkem512, mlkem768};
+
+    /// A valid key pair, `pk2`, encapsulation state and ciphertexts of parameter set `$m`,
+    /// checked by decapsulating with the matching parameter set.
+    macro_rules! valid {
+        ($m:ident) => {{
+            use $m::incremental::{alloc, pk2_len, PublicKey1};
+
+            let keys = alloc::generate_key_pair(random_array());
+            let mut pk1 = [0u8; 64];
+            keys.pk1_bytes(&mut pk1).unwrap();
+            let pk1 = PublicKey1::try_from(&pk1 as &[u8]).unwrap();
+            let mut pk2 = [0u8; pk2_len()];
+            keys.pk2_bytes(&mut pk2).unwrap();
+
+            let (ct1, state, shared_secret) = alloc::encapsulate1(&pk1, random_array());
+            let ct2 = alloc::encapsulate2(state.as_ref(), &pk2).unwrap();
+            assert_eq!(
+                alloc::decapsulate(keys.as_ref(), &ct1, &ct2).unwrap(),
+                shared_secret
+            );
+
+            (keys, pk2, state, ct1, ct2)
+        }};
+    }
+
+    let (keys512, pk2_512, state512, ct1_512, ct2_512) = valid!(mlkem512);
+    let (keys768, pk2_768, state768, ct1_768, ct2_768) = valid!(mlkem768);
+
+    // Only the keys or the state are of the other parameter set.
+    assert!(mlkem768::incremental::alloc::encapsulate2(state512.as_ref(), &pk2_768,).is_err());
+    assert!(
+        mlkem768::incremental::alloc::decapsulate(keys512.as_ref(), &ct1_768, &ct2_768,).is_err()
+    );
+    assert!(mlkem512::incremental::alloc::encapsulate2(state768.as_ref(), &pk2_512,).is_err());
+    assert!(
+        mlkem512::incremental::alloc::decapsulate(keys768.as_ref(), &ct1_512, &ct2_512,).is_err()
+    );
 }
 
 fn modify_ciphertext<const LEN: usize>(ciphertext: MlKemCiphertext<LEN>) -> MlKemCiphertext<LEN> {

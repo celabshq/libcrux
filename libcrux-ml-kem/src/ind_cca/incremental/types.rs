@@ -26,6 +26,12 @@ pub enum Error {
 
     /// Insufficient randomness.
     InsufficientRandomness,
+
+    /// The encapsulation state belongs to a different parameter set.
+    InvalidState,
+
+    /// The key pair belongs to a different parameter set.
+    InvalidKeyPair,
 }
 
 /// Incremental trait for unpacked key pairs.

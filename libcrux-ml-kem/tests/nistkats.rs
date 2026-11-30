@@ -200,7 +200,7 @@ macro_rules! impl_kats {
                         (ct1, ct2, ss)
                     };
 
-                    let incremental_shared_secret_decaps = incremental::alloc::decapsulate(incremental_key_pair.as_ref(), &ct1, &ct2);
+                    let incremental_shared_secret_decaps = incremental::alloc::decapsulate(incremental_key_pair.as_ref(), &ct1, &ct2).unwrap();
                     assert_eq!(incremental_shared_secret, shared_secret.as_ref());
                     assert_eq!(incremental_shared_secret_decaps, shared_secret.as_ref());
                 }

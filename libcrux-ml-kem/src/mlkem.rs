@@ -121,7 +121,8 @@ macro_rules! impl_incr_key_size {
             ///
             /// The second part of the public key is passed in as byte slice.
             /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-            /// short.
+            /// short, [`Error::InvalidState`] if `state` was created for a
+            /// different parameter set.
             pub fn encapsulate2(state: &dyn State, public_key_part: &[u8]) -> Result<Ciphertext2, Error> {
                 multiplexing::alloc::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(
                     state,
@@ -130,11 +131,14 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Decapsulate incremental ciphertexts.
+            ///
+            /// [`Error::InvalidKeyPair`] is returned if `private_key` was generated
+            /// for a different parameter set.
             pub fn decapsulate(
                 private_key: &dyn Keys,
                 ciphertext1: &Ciphertext1,
                 ciphertext2: &Ciphertext2,
-            ) -> MlKemSharedSecret {
+            ) -> Result<MlKemSharedSecret, Error> {
                 multiplexing::alloc::decapsulate::<
                     RANK,
                     SECRET_KEY_SIZE,
@@ -500,20 +504,20 @@ macro_rules! impl_incr_platform {
     ($vector:path, $hash:path $(, $unsafe:ident)? $(, #[$meta:meta])*) => {
         /// Downcast [`Keys`] to a platform dependent [`MlKemKeyPairUnpacked`].
         ///
-        /// **PANICS** is the cast fails
+        /// Returns `None` if the keys are for a different parameter set.
         #[cfg(feature = "alloc")]
         pub(super) fn as_keypair<const K: usize>(
             k: &dyn core::any::Any,
-        ) -> &MlKemKeyPairUnpacked<K, $vector> {
-            k.downcast_ref().unwrap()
+        ) -> Option<&MlKemKeyPairUnpacked<K, $vector>> {
+            k.downcast_ref()
         }
 
         /// Downcast [`State`] to a  platform dependent [`EncapsState`].
         ///
-        /// **PANICS** is the cast fails
+        /// Returns `None` if the state is for a different parameter set.
         #[cfg(feature = "alloc")]
-        pub(super) fn as_state<const K: usize>(s: &dyn core::any::Any) -> &EncapsState<K, $vector> {
-            s.downcast_ref().unwrap()
+        pub(super) fn as_state<const K: usize>(s: &dyn core::any::Any) -> Option<&EncapsState<K, $vector>> {
+            s.downcast_ref()
         }
 
         $(#[$meta])*

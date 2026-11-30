@@ -192,7 +192,7 @@ pub(crate) mod alloc {
         public_key_part: &[u8],
     ) -> Result<Ciphertext2<C2_SIZE>, Error> {
         if libcrux_platform::simd256_support() {
-            let as_avx2_state = as_avx2_state(state.as_any());
+            let as_avx2_state = as_avx2_state(state.as_any()).ok_or(Error::InvalidState)?;
             let state = as_avx2_state;
             let pk2 = PublicKey2::try_from(public_key_part)?;
 
@@ -203,7 +203,7 @@ pub(crate) mod alloc {
             };
             Ok(ct)
         } else if libcrux_platform::simd128_support() {
-            let state = as_neon_state(state.as_any());
+            let state = as_neon_state(state.as_any()).ok_or(Error::InvalidState)?;
             let pk2 = PublicKey2::try_from(public_key_part)?;
             Ok(encapsulate2_neon::<
                 K,
@@ -212,7 +212,7 @@ pub(crate) mod alloc {
                 VECTOR_V_COMPRESSION_FACTOR,
             >(state, &pk2))
         } else {
-            let state = portable::as_state(state.as_any());
+            let state = portable::as_state(state.as_any()).ok_or(Error::InvalidState)?;
             let pk2 = PublicKey2::try_from(public_key_part)?;
             Ok(portable::encapsulate2::<
                 K,
@@ -245,9 +245,9 @@ pub(crate) mod alloc {
         private_key: &dyn Keys,
         ciphertext1: &Ciphertext1<C1_SIZE>,
         ciphertext2: &Ciphertext2<C2_SIZE>,
-    ) -> MlKemSharedSecret {
-        if libcrux_platform::simd256_support() {
-            let private_key = as_avx2_keypair(private_key.as_any());
+    ) -> Result<MlKemSharedSecret, Error> {
+        let shared_secret = if libcrux_platform::simd256_support() {
+            let private_key = as_avx2_keypair(private_key.as_any()).ok_or(Error::InvalidKeyPair)?;
 
             // This is only unsafe on avx2 platforms
             #[allow(unsafe_code, unused_unsafe)]
@@ -272,7 +272,7 @@ pub(crate) mod alloc {
                 >(private_key, ciphertext1, ciphertext2)
             }
         } else if libcrux_platform::simd128_support() {
-            let private_key = as_neon_keypair(private_key.as_any());
+            let private_key = as_neon_keypair(private_key.as_any()).ok_or(Error::InvalidKeyPair)?;
             decapsulate_neon::<
                 K,
                 SECRET_KEY_SIZE,
@@ -292,7 +292,8 @@ pub(crate) mod alloc {
                 IMPLICIT_REJECTION_HASH_INPUT_SIZE,
             >(private_key, ciphertext1, ciphertext2)
         } else {
-            let private_key = portable::as_keypair(private_key.as_any());
+            let private_key =
+                portable::as_keypair(private_key.as_any()).ok_or(Error::InvalidKeyPair)?;
             portable::decapsulate::<
                 K,
                 SECRET_KEY_SIZE,
@@ -311,7 +312,8 @@ pub(crate) mod alloc {
                 ETA2_RANDOMNESS_SIZE,
                 IMPLICIT_REJECTION_HASH_INPUT_SIZE,
             >(private_key, ciphertext1, ciphertext2)
-        }
+        };
+        Ok(shared_secret)
     }
 }
 
