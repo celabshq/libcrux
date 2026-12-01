@@ -76,6 +76,7 @@ check-secret-independence = [
 pqcp = []
 
 [dev-dependencies]
+libcrux-secrets = { workspace = true, features = ["_testing-apis"] }
 rand = { version = "0.10", features = ["thread_rng"] }
 serde_json = { version = "1.0" }
 serde = { version = "1.0", features = ["derive"] }

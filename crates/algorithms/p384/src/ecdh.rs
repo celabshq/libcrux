@@ -186,23 +186,12 @@ impl From<&PrivateKey> for PublicKey {
 mod zeroize_tests {
     use super::*;
     use core::mem::{size_of, ManuallyDrop};
+    use libcrux_secrets::testing::wiped_on_drop;
 
     // `wiped_on_drop` reads every byte, so the types must not contain padding
     // (reading padding is undefined behaviour).
     const _: () = assert!(size_of::<PrivateKey>() == FP_NUM_BYTES);
     const _: () = assert!(size_of::<SharedSecret>() == FP_NUM_BYTES);
-
-    /// Drop `*ptr` in place and check that its memory is all zero afterwards.
-    ///
-    /// # Safety
-    /// `ptr` must point to a valid value that is not dropped again.
-    unsafe fn wiped_on_drop<T>(ptr: *mut T) -> bool {
-        let bytes = ptr.cast::<u8>();
-        let all_zero = || (0..size_of::<T>()).all(|i| unsafe { bytes.add(i).read_volatile() } == 0);
-        assert!(!all_zero());
-        unsafe { core::ptr::drop_in_place(ptr) };
-        all_zero()
-    }
 
     #[test]
     fn keys_and_shared_secrets_are_wiped_on_drop() {

@@ -151,6 +151,7 @@ mod zeroize_tests {
         State as _,
     };
     use core::mem::{size_of, ManuallyDrop};
+    use libcrux_secrets::testing::wiped_on_drop;
 
     type PortableState = State<portable::State, portable::FieldElement, NUM_KEYS>;
 
@@ -174,15 +175,8 @@ mod zeroize_tests {
         let ptr: *mut PortableState = &mut *st;
 
         // SAFETY: `ManuallyDrop` never drops `st` itself, so its memory stays
-        // valid after `drop_in_place`. All fields are integers, and the
-        // assertion above rules out padding.
-        unsafe {
-            let bytes = ptr.cast::<u8>();
-            let all_zero =
-                || (0..size_of::<PortableState>()).all(|i| bytes.add(i).read_volatile() == 0);
-            assert!(!all_zero());
-            core::ptr::drop_in_place(ptr);
-            assert!(all_zero());
-        }
+        // valid after the drop. All fields are integers, and the assertion
+        // above rules out padding.
+        assert!(unsafe { wiped_on_drop(ptr) });
     }
 }

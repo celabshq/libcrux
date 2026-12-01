@@ -1203,6 +1203,8 @@ pub(crate) mod unpacked {
 mod zeroize_tests {
     use core::mem::{size_of, ManuallyDrop};
 
+    use libcrux_secrets::testing::wiped_on_drop;
+
     use crate::{
         constants::{COEFFICIENTS_IN_RING_ELEMENT, SHARED_SECRET_SIZE},
         ind_cca::unpacked::MlKemPrivateKeyUnpacked,
@@ -1210,7 +1212,7 @@ mod zeroize_tests {
         vector::portable::PortableVector,
     };
 
-    // `all_zero` reads every byte, so the keys must not contain padding
+    // `wiped_on_drop` reads every byte, so the keys must not contain padding
     // (reading padding is undefined behaviour).
     const _: () = assert!(size_of::<MlKem768PrivateKey>() == SECRET_KEY_SIZE);
     const _: () = assert!(
@@ -1218,12 +1220,6 @@ mod zeroize_tests {
             == RANK * COEFFICIENTS_IN_RING_ELEMENT * size_of::<i16>() // secret_as_ntt
                 + SHARED_SECRET_SIZE // implicit_rejection_value
     );
-
-    /// Read all bytes of `*ptr`, which must be valid for reads.
-    unsafe fn all_zero<T>(ptr: *const T) -> bool {
-        let bytes = ptr.cast::<u8>();
-        (0..size_of::<T>()).all(|i| unsafe { bytes.add(i).read_volatile() } == 0)
-    }
 
     #[test]
     fn private_key_is_wiped_on_drop() {
@@ -1234,11 +1230,7 @@ mod zeroize_tests {
         let sk = &raw mut key_pair.sk;
         // SAFETY: `key_pair` is never dropped by `ManuallyDrop`, so the memory
         // of `sk` stays valid after dropping it in place.
-        unsafe {
-            assert!(!all_zero(sk));
-            core::ptr::drop_in_place(sk);
-            assert!(all_zero(sk));
-        }
+        assert!(unsafe { wiped_on_drop(sk) });
     }
 
     #[test]
@@ -1251,10 +1243,6 @@ mod zeroize_tests {
         );
         let sk = &raw mut key_pair.private_key;
         // SAFETY: as above.
-        unsafe {
-            assert!(!all_zero(sk));
-            core::ptr::drop_in_place(sk);
-            assert!(all_zero(sk));
-        }
+        assert!(unsafe { wiped_on_drop(sk) });
     }
 }
