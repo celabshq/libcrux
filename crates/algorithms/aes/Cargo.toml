@@ -3,7 +3,6 @@ authors.workspace = true
 description = "Libcrux AES-based AEAD implementations"
 edition.workspace = true
 exclude = []
-homepage.workspace = true
 license.workspace = true
 name = "libcrux-aes"
 readme = "README.md"

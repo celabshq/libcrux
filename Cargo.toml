@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 readme.workspace = true
 documentation = "https://docs.rs/libcrux/"
@@ -96,12 +95,11 @@ resolver = "2"
 
 [workspace.package]
 version = "0.0.7"
-authors = ["Cryspen"]
+authors = ["CE Labs"]
 license = "Apache-2.0"
-homepage = "https://github.com/cryspen/libcrux"
 edition = "2021"
 rust-version = "1.89.0"
-repository = "https://github.com/cryspen/libcrux"
+repository = "https://github.com/celabshq/libcrux"
 readme = "Readme.md"
 
 [workspace.metadata.release]

@@ -1,13 +1,11 @@
 [package]
-authors = ["Cryspen"]
+authors = ["CE Labs"]
 description = "sys crate for lib25519 on linux and macOS."
 edition = "2021"
-homepage = "https://github.com/cryspen/libcrux"
 license = "Apache-2.0"
 name = "lib25519"
 publish = false
-readme = "Readme.md"
-repository = "https://github.com/cryspen/libcrux"
+repository = "https://github.com/celabshq/libcrux"
 version = "0.0.1"
 
 [dependencies]

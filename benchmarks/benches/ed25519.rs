@@ -68,12 +68,10 @@ fn sign(c: &mut Criterion) {
     });
     group.bench_function("Dalek", |b| {
         use ed25519_dalek::{Signer, SigningKey};
-        // Using older version of `rand_core` traits as required by `ed25519_dalek`
-        use rand_core_old::OsRng;
 
         b.iter_batched(
             || {
-                let mut rng = OsRng;
+                let mut rng = rand::rng();
                 let signing_key = SigningKey::generate(&mut rng);
                 let payload = randombytes(PAYLOAD_SIZE);
 
@@ -172,12 +170,9 @@ fn verify(c: &mut Criterion) {
     group.bench_function("Dalek", |b| {
         use ed25519_dalek::{Signer, SigningKey};
 
-        // Using older version of `rand_core` traits as required by `ed25519_dalek`
-        use rand_core_old::OsRng;
-
         b.iter_batched(
             || {
-                let mut rng = OsRng;
+                let mut rng = rand::rng();
                 let signing_key = SigningKey::generate(&mut rng);
                 let payload = randombytes(PAYLOAD_SIZE);
                 let signature = signing_key.sign(&payload);

@@ -11,7 +11,6 @@ repository = "https://github.com/celabshq/libcrux"
 exclude = ["/tests"]
 
 [dependencies]
-log = "0.4"
 serde = { version = "1.0", features = ["derive"], optional = true }
 tls_codec = { workspace = true, optional = true }
 subtle = { version = "2.6", default-features = false }
@@ -73,6 +72,7 @@ hpke-rs-rust-crypto.workspace = true
 hpke-rs-libcrux.workspace = true
 rand = { version = "0.10", features = ["sys_rng"] }
 rand_chacha = "0.10"
+log = "0.4"
 pretty_env_logger = "0.5"
 criterion = { version = "0.8", features = ["html_reports"] }
 
