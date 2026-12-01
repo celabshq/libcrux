@@ -5,14 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.12] (Unreleased)
+
+### Added
+
+- [#1667](https://github.com/celabshq/libcrux/pull/1667): Zeroize the expanded key, GHASH state, tag mask and intermediate key expansion values.
+
 ## [0.0.11] (2026-11-19)
 
 ### Added
 
 - `acvp` feature exposing single-block AES-128 and AES-256 encryption (`libcrux_aes::acvp`) for ACVP
   testing of the block cipher.
-- [#1667](https://github.com/celabshq/libcrux/pull/1667): Zeroize the expanded key, GHASH state, tag mask and intermediate key
-  expansion values.
 
 ## [0.0.10] (2026-10-07)
 
