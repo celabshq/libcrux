@@ -56,8 +56,6 @@ impl PrivateKey {
     /// returns an error if no candidate is accepted in a particular number of
     /// attempts, indicating a major failure of randomness generation.
     pub fn generate(rng: &mut impl TryCryptoRng) -> Result<Self, RandomnessError> {
-        // Sample directly into the key, so that every exit path (including the
-        // errors) wipes the candidate when `key` is dropped.
         let mut key = Self([0u8; FP_NUM_BYTES]);
         let c = &mut key.0;
         let mut attempts = 0;
