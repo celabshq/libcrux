@@ -24,7 +24,26 @@ pub(crate) mod barrier {
     #[inline(never)]
     #[cfg_attr(hax, hax_lib::ensures(|result| result == value))]
     pub(crate) fn ct_barrier_u8(value: u8) -> u8 {
-        core::hint::black_box(value)
+        #[cfg(hax)]
+        return core::hint::black_box(value);
+
+        // `black_box` takes its argument by reference, which forces the value
+        // into memory. Passing a reference to our own `slot` makes that copy
+        // land in a place we can wipe afterwards.
+        // This implementation is **very much best-effort**. With rustc 1.95.0
+        // on x86-64 with opt-level=3 it serves as an optimization barrier that
+        // does not leave copies of the secret on the stack (as a plain black_box)
+        // would. This might change with future compiler versions.
+        #[cfg(not(hax))]
+        {
+            use libcrux_secrets::Zeroize;
+
+            let mut slot = value;
+            core::hint::black_box(&mut slot);
+            let result = slot;
+            slot.zeroize();
+            result
+        }
     }
 }
 
@@ -110,10 +129,7 @@ fn compare(lhs: &[u8], rhs: &[u8]) -> u8 {
         r = nr;
     }
 
-    let result = is_non_zero(r);
-    // `r` is the implicit-rejection flag before normalization (FIPS 203, Sec. 6.3).
-    r.zeroize();
-    result
+    is_non_zero(r)
 }
 
 #[inline(never)] // Don't inline this to avoid that the compiler optimizes this out.
@@ -124,7 +140,7 @@ pub(crate) fn compare_ciphertexts_in_constant_time(lhs: &[u8], rhs: &[u8]) -> u8
     return compare(lhs, rhs);
 
     #[cfg(not(eurydice))]
-    core::hint::black_box(compare(lhs, rhs))
+    barrier::ct_barrier_u8(compare(lhs, rhs))
 }
 
 /// If `selector` is not zero, return the bytes in `rhs`; return the bytes in
@@ -137,7 +153,7 @@ pub(crate) fn compare_ciphertexts_in_constant_time(lhs: &[u8], rhs: &[u8]) -> u8
 ))]
 #[cfg_attr(hax, hax_lib::ensures(|result| if selector == 0 {result == lhs} else {result == rhs}))]
 fn select_ct(lhs: &[u8], rhs: &[u8], selector: u8) -> [u8; SHARED_SECRET_SIZE] {
-    let mut mask = is_non_zero(selector).wrapping_sub(1);
+    let mask = is_non_zero(selector).wrapping_sub(1);
     #[cfg(hax)]
     hax_lib::fstar!(
         "assert (if $selector = (mk_u8 0) then $mask = ones else $mask = zero);
@@ -186,8 +202,6 @@ fn select_ct(lhs: &[u8], rhs: &[u8], selector: u8) -> [u8; SHARED_SECRET_SIZE] {
         );
         out[i] = outi;
     }
-    // The mask is derived from the implicit-rejection flag (FIPS 203, Sec. 6.3).
-    mask.zeroize();
 
     #[cfg(hax)]
     hax_lib::fstar!(
@@ -235,7 +249,10 @@ pub(crate) fn compare_ciphertexts_select_shared_secret_in_constant_time(
     let mut selector = compare_ciphertexts_in_constant_time(lhs_c, rhs_c);
 
     let result = select_shared_secret_in_constant_time(lhs_s, rhs_s, selector);
-    // The implicit-rejection flag must be destroyed (FIPS 203, Sec. 6.3).
+    // FIPS 203, Sec. 6.3 requires the flag indicating ciphertext equality to be
+    // destroyed. This is best effort only: `selector` and the values derived
+    // from it in `compare` and `select_ct` are normally kept in registers, so this
+    // volatile write may hit a stack slot that never held the flag.
     selector.zeroize();
     result
 }

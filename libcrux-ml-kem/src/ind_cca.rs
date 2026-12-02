@@ -1192,6 +1192,9 @@ pub(crate) mod unpacked {
         to_hash.zeroize();
         implicit_rejection_shared_secret.zeroize();
         expected_ciphertext.zeroize();
+        // FIPS 203, Sec. 6.3 requires the flag indicating ciphertext equality to be
+        // destroyed. This is best effort only, see
+        // `compare_ciphertexts_select_shared_secret_in_constant_time`.
         selector.zeroize();
 
         selected_shared_secret
