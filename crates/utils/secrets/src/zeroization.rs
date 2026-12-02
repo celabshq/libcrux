@@ -39,6 +39,9 @@ use core::ops::{Deref, DerefMut};
 ///
 /// The write is not optimised away by the compiler, even if the value is
 /// never read again.
+///
+/// Note: This is **not** the `Zeroize` trait from the [zeroize](https://docs.rs/zeroize/)
+/// crate.
 #[cfg_attr(hax, hax_lib::attributes)]
 pub trait Zeroize {
     /// Overwrite `self` with zeros.
@@ -165,8 +168,8 @@ macro_rules! impl_zeroize_scalar {
 }
 
 impl_zeroize_scalar!(
-    u8 => 0, u16 => 0, u32 => 0, u64 => 0,
-    i8 => 0, i16 => 0, i32 => 0, i64 => 0,
+    u8 => 0, u16 => 0, u32 => 0, u64 => 0, usize => 0,
+    i8 => 0, i16 => 0, i32 => 0, i64 => 0, isize => 0,
 );
 #[cfg(not(eurydice))]
 impl_zeroize_scalar!(u128 => 0, i128 => 0);
@@ -247,6 +250,9 @@ impl<T: Zeroize, const N: usize> Zeroize for [T; N] {
 /// Use it for secret locals in functions with several exit paths, and as a
 /// field type so that the containing struct does not need its own `Drop`
 /// implementation (which would prevent moving other fields out of it).
+///
+/// Note: This is **not** the `Zeroizing` type from the [zeroize](https://docs.rs/zeroize/)
+/// crate.
 #[derive(Default)]
 pub struct Zeroizing<T: Zeroize>(T);
 
