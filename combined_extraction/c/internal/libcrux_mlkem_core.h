@@ -8,7 +8,7 @@
  * Eurydice: aaa9fa657fb6f09802edb890252040d94cd93982
  * Karamel: 8c19d41458ce5cbfea029ebc03334ba96d149039
  * F*: 7b347386330d0e5a331a220535b6f15288903234
- * Libcrux: dirty
+ * Libcrux: 990822af29d445682601137a41cf39507f41997d
  */
 
 
@@ -25,6 +25,11 @@ extern "C" {
 #include "internal/combined_core.h"
 #include "combined_core.h"
 #include "../libcrux_mlkem_core.h"
+
+/**
+This function found in impl {libcrux_secrets::zeroization::Zeroize for u8}
+*/
+void libcrux_secrets_zeroization_zeroize_7d(uint8_t *self);
 
 /**
 This function found in impl {libcrux_secrets::int::CastOps for i16}

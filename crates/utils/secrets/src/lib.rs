@@ -54,5 +54,11 @@ mod traits;
 pub use traits::*;
 mod int;
 pub use int::*;
+mod zeroization;
+pub use zeroization::{Zeroize, Zeroizing, ZEROIZATION_ENABLED};
 
 pub mod mem_requests;
+
+#[cfg(feature = "_testing-apis")]
+#[doc(hidden)]
+pub mod testing;

@@ -37,6 +37,7 @@ harness = false
 name = "aesgcm"
 
 [dev-dependencies]
+libcrux-secrets = { workspace = true, features = ["_testing-apis"] }
 aes-gcm = "0.10.3"
 criterion = "0.8.0"
 hex = "0.4.3"
