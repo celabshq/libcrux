@@ -8,7 +8,7 @@
  * Eurydice: aaa9fa657fb6f09802edb890252040d94cd93982
  * Karamel: 8c19d41458ce5cbfea029ebc03334ba96d149039
  * F*: 7b347386330d0e5a331a220535b6f15288903234
- * Libcrux: dirty
+ * Libcrux: 990822af29d445682601137a41cf39507f41997d
  */
 
 
@@ -504,6 +504,11 @@ libcrux_ml_kem_vector_avx2_rej_sample_f5(
   Eurydice_borrow_slice_u8 input,
   Eurydice_mut_borrow_slice_i16 output
 );
+
+/**
+This function found in impl {libcrux_secrets::zeroization::Zeroize for libcrux_ml_kem::vector::avx2::SIMD256Vector}
+*/
+void libcrux_ml_kem_vector_avx2_zeroize_43(__m256i *self);
 
 #define LIBCRUX_ML_KEM_VECTOR_AVX2_NTT_NTT_MULTIPLY_PERMUTE_WITH (216)
 

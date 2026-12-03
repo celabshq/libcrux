@@ -684,7 +684,7 @@ pub(crate) mod unpacked {
         const ETA1: usize,
         const ETA1_RANDOMNESS_SIZE: usize,
     >(
-        randomness: [u8; KEY_GENERATION_SEED_SIZE],
+        randomness: &[u8; KEY_GENERATION_SEED_SIZE],
         out: &mut MlKemKeyPairUnpacked<K>,
     ) {
         crate::ind_cca::unpacked::generate_keypair::<
@@ -697,7 +697,7 @@ pub(crate) mod unpacked {
             crate::vector::SIMD256Vector,
             crate::hash_functions::avx2::Simd256Hash,
             crate::variant::MlKem,
-        >(randomness, out)
+        >(randomness, out);
     }
 
     /// Generate a key pair
@@ -714,7 +714,7 @@ pub(crate) mod unpacked {
         const ETA1: usize,
         const ETA1_RANDOMNESS_SIZE: usize,
     >(
-        randomness: [u8; KEY_GENERATION_SEED_SIZE],
+        randomness: &[u8; KEY_GENERATION_SEED_SIZE],
         out: &mut MlKemKeyPairUnpacked<K>,
     ) {
         unsafe {

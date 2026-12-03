@@ -8,7 +8,7 @@
  * Eurydice: aaa9fa657fb6f09802edb890252040d94cd93982
  * Karamel: 8c19d41458ce5cbfea029ebc03334ba96d149039
  * F*: 7b347386330d0e5a331a220535b6f15288903234
- * Libcrux: dirty
+ * Libcrux: 990822af29d445682601137a41cf39507f41997d
  */
 
 
@@ -228,7 +228,7 @@ with const generics
 */
 void
 libcrux_ml_kem_ind_cca_instantiations_avx2_unpacked_generate_keypair_e9(
-  Eurydice_arr_c7 randomness,
+  const Eurydice_arr_c7 *randomness,
   libcrux_ml_kem_mlkem768_avx2_unpacked_MlKem768KeyPairUnpacked *out
 );
 
@@ -559,7 +559,7 @@ with const generics
 */
 void
 libcrux_ml_kem_ind_cca_instantiations_avx2_unpacked_generate_keypair_b3(
-  Eurydice_arr_c7 randomness,
+  const Eurydice_arr_c7 *randomness,
   libcrux_ml_kem_mlkem1024_avx2_unpacked_MlKem1024KeyPairUnpacked *out
 );
 
@@ -890,7 +890,7 @@ with const generics
 */
 void
 libcrux_ml_kem_ind_cca_instantiations_avx2_unpacked_generate_keypair_b8(
-  Eurydice_arr_c7 randomness,
+  const Eurydice_arr_c7 *randomness,
   libcrux_ml_kem_mlkem512_avx2_unpacked_MlKem512KeyPairUnpacked *out
 );
 

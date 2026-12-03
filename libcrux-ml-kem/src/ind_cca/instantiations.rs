@@ -384,7 +384,7 @@ macro_rules! instantiate {
                     const ETA1: usize,
                     const ETA1_RANDOMNESS_SIZE: usize,
                 >(
-                    randomness: [u8; KEY_GENERATION_SEED_SIZE],
+                    randomness: &[u8; KEY_GENERATION_SEED_SIZE],
                     out: &mut MlKemKeyPairUnpacked<K>,
                 ) {
                     crate::ind_cca::unpacked::generate_keypair::<
@@ -397,7 +397,7 @@ macro_rules! instantiate {
                         $vector,
                         $hash,
                         crate::variant::MlKem,
-                    >(randomness, out)
+                    >(randomness, out);
                 }
 
                 /// Unpacked encapsulate

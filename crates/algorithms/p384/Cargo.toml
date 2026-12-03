@@ -17,6 +17,7 @@ libcrux-secrets.workspace = true
 rand = { workspace = true, default-features = false, optional = true }
 
 [dev-dependencies]
+libcrux-secrets = { workspace = true, features = ["_testing-apis"] }
 libcrux-kats = { workspace = true, features = ["ecdh", "ecdsa", "kas-ecc"] }
 criterion = "0.8.0"
 hex = "0.4.3"

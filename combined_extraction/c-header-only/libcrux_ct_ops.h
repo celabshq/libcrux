@@ -8,7 +8,7 @@
  * Eurydice: aaa9fa657fb6f09802edb890252040d94cd93982
  * Karamel: 8c19d41458ce5cbfea029ebc03334ba96d149039
  * F*: 7b347386330d0e5a331a220535b6f15288903234
- * Libcrux: dirty
+ * Libcrux: 990822af29d445682601137a41cf39507f41997d
  */
 
 
@@ -114,10 +114,12 @@ libcrux_ml_kem_constant_time_ops_compare_ciphertexts_select_shared_secret_in_con
 {
   uint8_t
   selector = libcrux_ml_kem_constant_time_ops_compare_ciphertexts_in_constant_time(lhs_c, rhs_c);
-  return
+  Eurydice_arr_ec
+  result =
     libcrux_ml_kem_constant_time_ops_select_shared_secret_in_constant_time(lhs_s,
       rhs_s,
       selector);
+  return result;
 }
 
 

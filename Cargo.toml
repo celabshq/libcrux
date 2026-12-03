@@ -98,7 +98,7 @@ version = "0.0.7"
 authors = ["CE Labs"]
 license = "Apache-2.0"
 edition = "2021"
-rust-version = "1.89.0"
+rust-version = "1.95.0"
 repository = "https://github.com/celabshq/libcrux"
 readme = "Readme.md"
 
