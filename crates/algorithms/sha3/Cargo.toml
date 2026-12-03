@@ -3,7 +3,6 @@ name = "libcrux-sha3"
 version = "0.0.12"
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 edition.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -14,7 +13,6 @@ exclude = ["/proofs", "/c.sh", "/c.yaml", "tests/cavp.rs", "hax.py"]
 bench = false # so libtest doesn't eat the arguments to criterion
 
 [dependencies]
-libcrux-platform.workspace = true
 libcrux-intrinsics.workspace = true
 libcrux-traits.workspace = true
 libcrux-secrets.workspace = true

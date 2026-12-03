@@ -7,7 +7,6 @@ exclude = ["tests/wycheproof"]
 
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 edition.workspace = true
 repository.workspace = true
 

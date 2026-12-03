@@ -3,7 +3,6 @@ name = "libcrux-ml-kem"
 version = "0.0.12"
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 edition.workspace = true
 repository.workspace = true
 readme = "README.md"

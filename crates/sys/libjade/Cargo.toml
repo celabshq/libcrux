@@ -1,13 +1,12 @@
 [package]
-authors = ["Cryspen"]
+authors = ["CE Labs"]
 description = "Rust bindings for libjade, a formally verified cryptographic library written in jasmin."
 edition = "2021"
-homepage = "https://github.com/cryspen/libcrux"
 license = "Apache-2.0"
 name = "libjade-sys"
 publish = false
 readme = "Readme.md"
-repository = "https://github.com/cryspen/libcrux"
+repository = "https://github.com/celabshq/libcrux"
 version = "0.0.4"
 
 [dependencies]

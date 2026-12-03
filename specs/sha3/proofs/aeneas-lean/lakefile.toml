@@ -7,5 +7,5 @@ name = "HacspecSha3"
 
 [[require]]
 name = "Hax"
-git = { url = "https://github.com/cryspen/hax-evit", subDir = "hax-lib/proof-libs/aeneas-lean" }
+git = { url = "https://github.com/celabshq/hax-evit", subDir = "hax-lib/proof-libs/aeneas-lean" }
 rev = "1f85fc13b9967080cc657863e2000ba5d4aa8647"

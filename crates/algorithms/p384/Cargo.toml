@@ -4,7 +4,6 @@ version = "0.0.2"
 description = "Libcrux P-384 implementation"
 authors.workspace = true
 license.workspace = true
-homepage.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
