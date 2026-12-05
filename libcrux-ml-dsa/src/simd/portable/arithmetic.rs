@@ -703,7 +703,7 @@ fn decompose_element(gamma2: Gamma2, r: i32) -> (i32, i32) {
                 );
 
                 // For the corner-case a₁ = (q-1)/α = 44, we have to set a₁=0.
-                let result_0 = (result ^ (43 - result) >> 31) & result;
+                let result_0 = (result ^ core::hint::black_box((43 - result) >> 31)) & result;
 
                 #[cfg(hax)]
                 hax_lib::fstar!(
