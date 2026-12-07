@@ -26,7 +26,6 @@ jobs:
       matrix:
         bits: [32, 64]
         os:
-          - macos-15-intel
           - macos-latest
           - ubuntu-latest
           - windows-latest
@@ -34,8 +33,6 @@ jobs:
           # There's no such thing as 32-bit macOS
           - bits: 32
             os: "macos-latest"
-          - bits: 32
-            os: "macos-15-intel"
 
     runs-on: ${{ matrix.os }}
     defaults:

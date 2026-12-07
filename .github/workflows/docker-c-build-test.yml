@@ -41,44 +41,25 @@ jobs:
     outputs:
       image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION_TAG }}
 
-  # Check every C extraction with the new image, the same way the regular
-  # C workflows do (see c-extraction.yml).
-  ml-kem-c:
+  # Check every C extraction with the new image, the same way c.yml does (see
+  # c-extraction.yml).
+  extraction:
     needs: [build-and-push-image]
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        extraction:
+          - ml-kem-c
+          - ml-kem-c-header-only
+          - ml-kem-cpp-header-only
+          - ml-dsa-header-only
+          - combined
     uses: ./.github/workflows/c-extraction.yml
     with:
-      extraction: ml-kem-c
-      image: ${{ needs.build-and-push-image.outputs.image }}
-      force-extract: true
-
-  ml-kem-c-header-only:
-    needs: [build-and-push-image]
-    uses: ./.github/workflows/c-extraction.yml
-    with:
-      extraction: ml-kem-c-header-only
-      image: ${{ needs.build-and-push-image.outputs.image }}
-      force-extract: true
-
-  ml-kem-cpp-header-only:
-    needs: [build-and-push-image]
-    uses: ./.github/workflows/c-extraction.yml
-    with:
-      extraction: ml-kem-cpp-header-only
-      image: ${{ needs.build-and-push-image.outputs.image }}
-      force-extract: true
-
-  ml-dsa-header-only:
-    needs: [build-and-push-image]
-    uses: ./.github/workflows/c-extraction.yml
-    with:
-      extraction: ml-dsa-header-only
-      image: ${{ needs.build-and-push-image.outputs.image }}
-      force-extract: true
-
-  combined:
-    needs: [build-and-push-image]
-    uses: ./.github/workflows/c-extraction.yml
-    with:
-      extraction: combined
+      extraction: ${{ matrix.extraction }}
       image: ${{ needs.build-and-push-image.outputs.image }}
       force-extract: true

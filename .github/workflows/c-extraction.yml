@@ -3,16 +3,23 @@ name: C extraction
 # Reusable workflow that checks one C extraction. Every extraction in the
 # repository goes through this workflow, so they are all treated the same:
 #
-# - On pull requests, the committed C code is built and tested.
-# - In the merge queue, on pushes and on manual runs, the code is re-extracted
-#   in the CI Docker image. The job fails if the result differs from the
-#   committed code (ignoring the tool revisions in the file headers), and the
-#   freshly extracted code is built and tested.
+# - The code is re-extracted in the CI Docker image. The job fails if the
+#   result differs from the committed code (ignoring the tool revisions in the
+#   file headers), and the freshly extracted code is built and tested.
+# - This runs on pull requests as well as in the merge queue, so that a stale
+#   extraction is noticed on the pull request and not only in the queue.
 #
-# Extraction is skipped when `.docker/c/` changes, because the `latest` image
-# does not contain those changes yet. `docker-c-build-test.yml` covers that
-# case by calling this workflow with the freshly built image and
-# `force-extract: true`.
+# On pull requests, nothing runs if none of the extraction's inputs changed:
+# the extracted crates and the workspace crates they depend on (found with
+# `cargo metadata`), the extraction's directory and outputs, the scripts in
+# `libcrux-ml-kem/extracts/common`, the root `Cargo.toml` and the C workflows. The merge queue, pushes and manual runs
+# always run.
+#
+# Extraction is skipped, and the committed code is built and tested instead:
+# - On pull requests from forks, which can't pull the CI image.
+# - When `.docker/c/` changes, because the `latest` image does not contain
+#   those changes yet. `docker-c-build-test.yml` covers that case by calling
+#   this workflow with the freshly built image and `force-extract: true`.
 #
 # Building and testing runs on Linux (clang), macOS and Windows, using
 # `ctest` in each output directory.
@@ -37,7 +44,7 @@ on:
         type: string
         default: ""
       force-extract:
-        description: "Extract even on pull requests and when .docker/c/ changed"
+        description: "Extract even when .docker/c/ changed"
         type: boolean
         default: false
 
@@ -49,7 +56,12 @@ permissions:
 jobs:
   setup:
     runs-on: ubuntu-latest
+    # paths-filter lists the changed files of a pull request with the API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      run: ${{ steps.decide.outputs.run }}
       extract: ${{ steps.decide.outputs.extract }}
       image: ${{ inputs.image || format('ghcr.io/{0}-c:latest', github.repository) }}
       working-directory: ${{ steps.resolve.outputs.working-directory }}
@@ -58,8 +70,8 @@ jobs:
     steps:
       # The only place that defines what each extraction runs. `command` is a
       # JSON array of arguments that is executed without going through a
-      # shell, and `outputs` lists the output directories relative to the
-      # repository root.
+      # shell, `outputs` lists the output directories relative to the
+      # repository root, and `crates` the crates that are extracted.
       - name: Resolve extraction
         id: resolve
         env:
@@ -69,23 +81,28 @@ jobs:
             ml-kem-c)
               dir=libcrux-ml-kem/extracts/c
               command='["./extract.sh"]'
-              outputs='["libcrux-ml-kem/extracts/c/generated"]' ;;
+              outputs='["libcrux-ml-kem/extracts/c/generated"]'
+              crates='["libcrux-ml-kem"]' ;;
             ml-kem-c-header-only)
               dir=libcrux-ml-kem/extracts/c_header_only
               command='["./extract.sh"]'
-              outputs='["libcrux-ml-kem/extracts/c_header_only/generated"]' ;;
+              outputs='["libcrux-ml-kem/extracts/c_header_only/generated"]'
+              crates='["libcrux-ml-kem"]' ;;
             ml-kem-cpp-header-only)
               dir=libcrux-ml-kem/extracts/cpp_header_only
               command='["./extract.sh", "--no-clean"]'
-              outputs='["libcrux-ml-kem/extracts/cpp_header_only/generated"]' ;;
+              outputs='["libcrux-ml-kem/extracts/cpp_header_only/generated"]'
+              crates='["libcrux-ml-kem"]' ;;
             ml-dsa-header-only)
               dir=libcrux-ml-dsa
               command='["./boring.sh", "--no-clean"]'
-              outputs='["libcrux-ml-dsa/cg"]' ;;
+              outputs='["libcrux-ml-dsa/cg"]'
+              crates='["libcrux-ml-dsa"]' ;;
             combined)
               dir=combined_extraction
               command='["./extract.sh"]'
-              outputs='["combined_extraction/c", "combined_extraction/c-header-only"]' ;;
+              outputs='["combined_extraction/c", "combined_extraction/c-header-only"]'
+              crates='["libcrux-secrets", "libcrux-sha3", "libcrux-ml-kem", "libcrux-ml-dsa"]' ;;
             *)
               echo "::error::Unknown extraction '$EXTRACTION'"
               exit 1 ;;
@@ -94,32 +111,73 @@ jobs:
             echo "working-directory=$dir"
             echo "command=$command"
             echo "outputs=$outputs"
+            echo "crates=$crates"
           } >> "$GITHUB_OUTPUT"
 
-      # This job runs no repository code. paths-filter fetches the base commit
-      # with git on pushes, so the credentials stay in place here.
+      # This job runs no repository code (`cargo metadata --no-deps` doesn't
+      # run build scripts). paths-filter fetches the base commit with git
+      # outside of pull requests, so the credentials stay in place here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: ${{ !inputs.force-extract && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.force-extract }}
+
+      - name: List inputs
+        id: inputs
+        if: ${{ !inputs.force-extract }}
+        env:
+          CRATES: ${{ steps.resolve.outputs.crates }}
+          DIR: ${{ steps.resolve.outputs.working-directory }}
+          OUTPUTS: ${{ steps.resolve.outputs.outputs }}
+        run: |
+          # The directories of the extracted crates and of the workspace
+          # crates they depend on (normal and build dependencies).
+          dirs=$(cargo metadata --no-deps --format-version 1 | jq -r --argjson roots "$CRATES" '
+            .workspace_root as $root
+            | (.packages | map({key: .name, value: .}) | from_entries) as $pkgs
+            | def deps: [.[] as $n | $pkgs[$n].dependencies[]
+                | select(.path != null and .kind != "dev") | .name | select($pkgs[.] != null)];
+              def closure: (. + deps | unique) as $next | if $next == . then . else $next | closure end;
+              $roots | unique | closure | .[] | $pkgs[.].manifest_path
+              | rtrimstr("/Cargo.toml") | ltrimstr($root + "/")')
+          {
+            echo "filters<<EOF"
+            echo "extraction:"
+            for path in $dirs "$DIR" $(jq -r '.[]' <<<"$OUTPUTS"); do
+              echo "  - '$path/**'"
+            done
+            # Used by the diff job.
+            echo "  - 'libcrux-ml-kem/extracts/common/**'"
+            echo "  - 'Cargo.toml'"
+            echo "  - '.github/workflows/c.yml'"
+            echo "  - '.github/workflows/c-extraction.yml'"
+            echo "docker-c:"
+            echo "  - '.docker/c/**'"
+            echo "EOF"
+          } | tee -a "$GITHUB_OUTPUT"
 
       - uses: dorny/paths-filter@v4
         id: changes
-        if: ${{ !inputs.force-extract && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.force-extract }}
         with:
-          filters: |
-            docker-c:
-              - ".docker/c/**"
+          filters: ${{ steps.inputs.outputs.filters }}
 
       - name: Decide whether to extract
         id: decide
         env:
           FORCE: ${{ inputs.force-extract }}
           EVENT: ${{ github.event_name }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+          INPUTS_CHANGED: ${{ steps.changes.outputs.extraction }}
           DOCKER_CHANGED: ${{ steps.changes.outputs.docker-c }}
         run: |
+          run=true
           if [[ "$FORCE" == "true" ]]; then
             extract=true
-          elif [[ "$EVENT" == "pull_request" ]]; then
-            echo "Pull request: building the committed code only."
+          elif [[ "$EVENT" == "pull_request" && "$INPUTS_CHANGED" != "true" ]]; then
+            echo "None of the inputs of the extraction changed: skipping it."
+            run=false
+            extract=false
+          elif [[ "$FORK" == "true" ]]; then
+            echo "Pull request from a fork: building the committed code only."
             extract=false
           elif [[ "$DOCKER_CHANGED" == "true" ]]; then
             echo ".docker/c/ changed: building the committed code only (see docker-c-build-test.yml)."
@@ -127,7 +185,10 @@ jobs:
           else
             extract=true
           fi
-          echo "extract=$extract" >> "$GITHUB_OUTPUT"
+          {
+            echo "run=$run"
+            echo "extract=$extract"
+          } >> "$GITHUB_OUTPUT"
 
   extract:
     needs: [setup]
@@ -210,7 +271,9 @@ jobs:
     needs: [setup, extract]
     # Run when extraction succeeded or was skipped (then the committed code is
     # built).
-    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.extract.result == 'success' || needs.extract.result == 'skipped') }}
+    if: >-
+      ${{ !cancelled() && needs.setup.result == 'success' && needs.setup.outputs.run == 'true'
+      && (needs.extract.result == 'success' || needs.extract.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
