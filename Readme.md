@@ -43,8 +43,11 @@ This repository also contains a `libcrux` crate, which is a simple re-exporter o
 
 ## Minimum Supported Rust Version (MSRV)
 
-The default feature set has a MSRV of `1.95.0`. `no_std` environments
-are supported starting from Rust version `1.95.0`.
+Each crate declares its MSRV in the `rust-version` field of its
+`Cargo.toml`.
+
+The `libcrux` crate has an MSRV of `1.94.0`. MSRVs of the individual crates range
+from `1.85.0` to `1.94.0`.
 
 ## `no_std` support
 `libcrux` and the individual primitive crates it depends on support

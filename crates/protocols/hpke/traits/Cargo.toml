@@ -3,6 +3,7 @@ name = "hpke-rs-crypto"
 version = "0.8.0"
 authors = ["Franziskus Kiefer <franziskuskiefer@gmail.com>"]
 edition = "2021"
+rust-version = "1.85.0"
 license = "MPL-2.0"
 documentation = "https://docs.rs/hpke-rs-crypto"
 description = "Traits and types for HPKE crypto backends"

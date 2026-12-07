@@ -2,6 +2,7 @@
 authors.workspace = true
 description = "Libcrux AES-based AEAD implementations"
 edition.workspace = true
+rust-version = "1.88.0"
 exclude = []
 license.workspace = true
 name = "libcrux-aes"

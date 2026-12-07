@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.0.3] (Unreleased)
 
+### Changed
+
+- [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Lower MSRV (`rust-version`) from 1.89 to 1.88.
+
 ### Added
 
 - [#1667](https://github.com/celabshq/libcrux/pull/1667): Zeroize the key derivation key and intermediate PRF outputs.
