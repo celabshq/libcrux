@@ -1,0 +1,39 @@
+name: Digest - Build & Test
+
+on:
+  pull_request:
+    branches: ["main", "dev", "*"]
+    # libcrux-digest and the workspace crates it depends on.
+    paths:
+      - "crates/algorithms/blake2/**"
+      - "crates/algorithms/sha2/**"
+      - "crates/algorithms/sha3/**"
+      - "crates/primitives/digest/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/digest-build-test.yml"
+      - ".github/workflows/crate-build-test.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/crate-build-test.yml
+    with:
+      crate: libcrux-digest

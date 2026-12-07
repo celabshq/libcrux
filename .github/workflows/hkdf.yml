@@ -5,8 +5,25 @@ on:
   pull_request:
     paths:
       - "crates/algorithms/hkdf/**"
+      - "crates/algorithms/hmac/**"
+      - "crates/algorithms/sha2/**"
+      - "crates/algorithms/sha3/**"
       - "crates/testing/kats/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/hkdf.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,7 +41,9 @@ jobs:
         working-directory: crates/algorithms/hkdf
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
@@ -41,3 +60,11 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo test --verbose
+
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: libcrux-hkdf

@@ -1,0 +1,63 @@
+name: Crate - Build & Test
+
+# Reusable workflow: builds and tests a single workspace crate on Linux
+# (x86_64 and arm64), macOS and Windows, and checks its MSRV.
+#
+# Used by the build & test workflows of crates that need no special setup.
+
+on:
+  workflow_call:
+    inputs:
+      crate:
+        description: Name of the crate to build and test.
+        required: true
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - windows-latest
+
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CRATE: ${{ inputs.crate }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🔨 Build
+        run: |
+          rustc --print=cfg
+          cargo build --verbose -p "$CRATE"
+
+      - name: 🔨 Build without default features
+        run: cargo build --verbose -p "$CRATE" --no-default-features
+
+      - name: 🏃🏻‍♀️ Test
+        run: cargo test --verbose -p "$CRATE"
+
+      - name: 🏃🏻‍♀️ Test Release
+        run: cargo test --verbose --release -p "$CRATE"
+
+  msrv:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: ${{ inputs.crate }}

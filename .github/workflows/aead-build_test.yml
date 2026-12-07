@@ -4,11 +4,44 @@ on:
   merge_group:
   push:
     branches: ["main", "dev"]
-    paths: ['crates/primitives/aead', 'chacha20poly1305', 'traits/src/aead']
+    paths:
+      - "crates/algorithms/aes/**"
+      - "crates/algorithms/chacha20poly1305/**"
+      - "crates/algorithms/poly1305/**"
+      - "crates/primitives/aead/**"
+      - "crates/sys/platform/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/aead-build_test.yml"
+      - ".github/workflows/msrv.yml"
   pull_request:
     branches: ["main", "dev", "*"]
-    paths: ['crates/primitives/aead', 'chacha20poly1305', 'traits/src/aead']
+    paths:
+      - "crates/algorithms/aes/**"
+      - "crates/algorithms/chacha20poly1305/**"
+      - "crates/algorithms/poly1305/**"
+      - "crates/primitives/aead/**"
+      - "crates/sys/platform/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/aead-build_test.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,6 +60,8 @@ jobs:
         working-directory: crates/primitives/aead
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🛠️ Setup Rust Nightly
         run: rustup toolchain install nightly
@@ -34,7 +69,7 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --verbose $RUST_TARGET_FLAG
+          cargo build --verbose
 
   build:
     if: ${{ github.event_name != 'merge_group' }}
@@ -60,9 +95,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
+        with:
+          persist-credentials: false
 
       - name: 🛠️ Setup Rust Nightly
         run: rustup toolchain install nightly
@@ -77,18 +111,20 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Build ...
 
       - name: 🧐 Check Secret Independene
         run: |
+          # Checked for the host target only.
+          unset CARGO_BUILD_TARGET
           rustc --print=cfg
           cargo check --verbose -F check-secret-independence -p libcrux-aead
           cargo check --verbose -F check-secret-independence -p libcrux-chacha20poly1305
@@ -96,10 +132,10 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --verbose $RUST_TARGET_FLAG
+          cargo build --verbose
 
       - name: 🔨 Build Release
-        run: cargo build --verbose --release $RUST_TARGET_FLAG
+        run: cargo build --verbose --release
 
       - name: 🏃🏻 Asan MacOS
         if: ${{ matrix.os == 'macos-latest' }}
@@ -115,25 +151,34 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo clean
-          cargo test --verbose $RUST_TARGET_FLAG
+          cargo test --verbose
 
       - name: 🏃🏻‍♀️ Test Release
         run: |
           cargo clean
-          cargo test --verbose --release $RUST_TARGET_FLAG
+          cargo test --verbose --release
 
       - name: 🏃🏻‍♀️ Test Portable
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose
 
       - name: 🏃🏻‍♀️ Test Portable Release
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release
+
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: libcrux-aead
+
   aead-build-test-status:
     if: ${{ always() }}
-    needs: [build]
+    needs: [build, msrv]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

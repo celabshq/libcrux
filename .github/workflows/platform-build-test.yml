@@ -8,6 +8,9 @@ on:
     branches: ["main", "dev", "*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -41,6 +44,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
@@ -86,6 +91,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Add no_std target
         run: rustup target add thumbv6m-none-eabi
@@ -98,9 +105,18 @@ jobs:
           rustc --print=cfg
           cargo check --lib --verbose --target thumbv6m-none-eabi
           
+
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: libcrux-platform
+
   platform-build-test-status:
     if: ${{ always() }}
-    needs: [platform, build-no_std]
+    needs: [platform, build-no_std, msrv]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

@@ -1,0 +1,88 @@
+name: MSRV
+
+# Reusable workflow: checks that a crate builds with the `rust-version`
+# declared in its `Cargo.toml`, with default features and with
+# `--no-default-features`.
+#
+# Called from the build & test workflow of each published crate.
+
+on:
+  workflow_call:
+    inputs:
+      crate:
+        description: Name of the crate to check.
+        required: true
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CRATE: ${{ inputs.crate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Crates that also build a `staticlib` or `cdylib` are checked as an
+      # rlib only: those crate types need `std` for a panic handler, so they
+      # do not build with `--no-default-features`.
+      - name: Read MSRV
+        id: crate
+        run: |
+          info=$(cargo metadata --no-deps --format-version 1 \
+            | jq -c --arg name "$CRATE" '.packages[] | select(.name == $name) | {
+                rust_version,
+                rlib_only: any(.targets[].crate_types[]; . == "staticlib" or . == "cdylib")
+              }')
+          if [ -z "$info" ]; then
+            echo "::error::$CRATE is not a workspace member"
+            exit 1
+          fi
+          msrv=$(jq -r '.rust_version' <<< "$info")
+          if [ "$msrv" = "null" ]; then
+            echo "::error::$CRATE does not declare a rust-version"
+            exit 1
+          fi
+          echo "$CRATE has MSRV $msrv"
+          echo "msrv=$msrv" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r '.rlib_only' <<< "$info")" = "true" ]; then
+            echo "crate-type=rlib" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust ${{ steps.crate.outputs.msrv }}
+        env:
+          MSRV: ${{ steps.crate.outputs.msrv }}
+        run: rustup toolchain install "$MSRV" --profile minimal
+
+      # `Cargo.lock` is not committed. Prefer dependency versions compatible
+      # with the workspace members' `rust-version`, like `cargo update` does
+      # for users on an old toolchain.
+      - name: Generate MSRV-aware lockfile
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo +stable generate-lockfile
+
+      # Only the library target is checked, so dev-dependencies don't affect
+      # the MSRV.
+      - name: Check with default features
+        env:
+          MSRV: ${{ steps.crate.outputs.msrv }}
+          CRATE_TYPE: ${{ steps.crate.outputs.crate-type }}
+        run: |
+          cargo +"$MSRV" rustc --locked -p "$CRATE" --lib --profile check \
+            ${CRATE_TYPE:+--crate-type "$CRATE_TYPE"}
+
+      - name: Check with --no-default-features
+        env:
+          MSRV: ${{ steps.crate.outputs.msrv }}
+          CRATE_TYPE: ${{ steps.crate.outputs.crate-type }}
+        run: |
+          cargo +"$MSRV" rustc --locked -p "$CRATE" --lib --profile check --no-default-features \
+            ${CRATE_TYPE:+--crate-type "$CRATE_TYPE"}

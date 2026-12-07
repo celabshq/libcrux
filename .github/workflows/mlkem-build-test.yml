@@ -8,6 +8,9 @@ on:
     branches: ["main", "dev", "*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -39,18 +42,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: taiki-e/install-action@cargo-hack
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
 
       - name: Update dependencies
         run: cargo update
 
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
-
-      - run: echo 'EXCLUDE_FEATURES=--exclude-features simd256' > $GITHUB_ENV
+      - run: echo 'EXCLUDE_FEATURES=simd256' >> "$GITHUB_ENV"
         if: ${{ matrix.os == 'macos-latest' || matrix.os == 'ubuntu-24.04-arm' }}
 
-      - run: echo 'EXCLUDE_FEATURES=--exclude-features simd128' > $GITHUB_ENV
+      - run: echo 'EXCLUDE_FEATURES=simd128' >> "$GITHUB_ENV"
         if: ${{ matrix.os != 'macos-latest' && matrix.os != 'ubuntu-24.04-arm' }}
 
       - name: 🛠️ Setup Rust Nightly
@@ -66,12 +70,12 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Build ...
@@ -79,10 +83,10 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --verbose $RUST_TARGET_FLAG
+          cargo build --verbose
 
       - name: 🔨 Build Release
-        run: cargo build --verbose --release $RUST_TARGET_FLAG
+        run: cargo build --verbose --release
 
       - name: 🏃🏻 Asan MacOS
         if: ${{ matrix.os == 'macos-latest' }}
@@ -104,64 +108,64 @@ jobs:
         working-directory: crates/algorithms/sha3
         run: |
           cargo clean
-          cargo test --verbose $RUST_TARGET_FLAG
+          cargo test --verbose
 
       - name: 🏃🏻‍♀️ SHA3 Test Release
         working-directory: crates/algorithms/sha3
         run: |
           cargo clean
-          cargo test --release --verbose $RUST_TARGET_FLAG
+          cargo test --release --verbose
 
       - name: 🏃🏻‍♀️ SHA3 Test Portable
         working-directory: crates/algorithms/sha3
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose
 
       - name: 🏃🏻‍♀️ SHA3 Test Portable Release
         working-directory: crates/algorithms/sha3
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release
 
       # Test ...
 
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo clean
-          cargo test --verbose $RUST_TARGET_FLAG
+          cargo test --verbose
 
       - name: 🏃🏻‍♀️ Test Release
         run: |
           cargo clean
-          cargo test --verbose --release $RUST_TARGET_FLAG
+          cargo test --verbose --release
 
       - name: 🏃🏻‍♀️ Test Portable
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose
 
       - name: 🏃🏻‍♀️ Test Portable Release
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release
 
       - name: 🏃🏻‍♀️ Test Kyber
         run: |
           cargo clean
-          cargo test ,kyber --verbose $RUST_TARGET_FLAG
+          cargo test ,kyber --verbose
 
       # - name: 🏃🏻‍♀️ Cargo Check Features
       #   if: ${{ matrix.bits == 64 }}
       #   run: |
       #     cargo clean
-      #     cargo hack check --feature-powerset $EXCLUDE_FEATURES --verbose --no-dev-deps $RUST_TARGET_FLAG
+      #     cargo hack check --feature-powerset --exclude-features "$EXCLUDE_FEATURES" --verbose --no-dev-deps
 
       - name: 🏃🏻‍♀️ Cargo Test Features
         if: ${{ matrix.bits == 64 }}
         run: |
           cargo clean
-          cargo hack test --each-feature $EXCLUDE_FEATURES --verbose $RUST_TARGET_FLAG
+          cargo hack test --each-feature --exclude-features "$EXCLUDE_FEATURES" --verbose
 
   build-intel-macos:
     if: ${{ github.event_name != 'merge_group' }}
@@ -174,6 +178,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
@@ -183,9 +189,23 @@ jobs:
           rustc --print=cfg
           cargo build --verbose
 
+  # libcrux-sha3 has no build & test workflow of its own: its tests run in
+  # the `build` job above, so its MSRV is checked here as well.
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [libcrux-ml-kem, libcrux-sha3]
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: ${{ matrix.crate }}
+
   mlkem-build-test-status:
     if: ${{ always() }}
-    needs: [build]
+    needs: [build, msrv]
     runs-on: ubuntu-latest
     steps:
       - name: Successful
@@ -212,6 +232,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🛠️ Setup Rust Nightly
         run: |

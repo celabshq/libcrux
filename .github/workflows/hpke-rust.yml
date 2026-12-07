@@ -2,15 +2,36 @@ name: HPKE - Build & Test
 
 on:
   pull_request:
-    # Run only when something changes in hpke-rs, or its direct workspace dependencies
+    # Run only when something changes in hpke-rs or the workspace crates it depends on.
     paths:
-      - 'crates/protocols/hpke/**'
-      - 'crates/algorithms/sha3/**/*.rs'
-      - 'libcrux-ecdh/**/*.rs'
-      - 'crates/algorithms/hkdf/**/*.rs'
-      - 'crates/primitives/aead/**/*.rs'
-      - 'libcrux-kem/**/*.rs'
-      - 'traits/**/*.rs'
+      - "crates/algorithms/aes/**"
+      - "crates/algorithms/chacha20poly1305/**"
+      - "crates/algorithms/curve25519/**"
+      - "crates/algorithms/hkdf/**"
+      - "crates/algorithms/hmac/**"
+      - "crates/algorithms/hmac-drbg/**"
+      - "crates/algorithms/p256/**"
+      - "crates/algorithms/p384/**"
+      - "crates/algorithms/poly1305/**"
+      - "crates/algorithms/sha2/**"
+      - "crates/algorithms/sha3/**"
+      - "crates/primitives/aead/**"
+      - "crates/protocols/hpke/**"
+      - "crates/sys/platform/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "libcrux-ecdh/**"
+      - "libcrux-kem/**"
+      - "libcrux-ml-kem/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/hpke-rust.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
 
 permissions:
   contents: read
@@ -139,3 +160,14 @@ jobs:
       - name: build crates in no-std mode
         run: cargo check --target thumbv7em-none-eabihf
         working-directory: ./crates/protocols/hpke/no-std-support-check
+
+  msrv:
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [hpke-rs, hpke-rs-crypto, hpke-rs-libcrux, hpke-rs-rust-crypto]
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: ${{ matrix.crate }}

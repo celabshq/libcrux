@@ -7,10 +7,22 @@ on:
   pull_request:
     branches: ["main", "dev", "*"]
     paths:
-      - "crates/algorithms/nist-kdf/**"
       - "crates/algorithms/hmac/**"
+      - "crates/algorithms/nist-kdf/**"
+      - "crates/algorithms/sha2/**"
+      - "crates/algorithms/sha3/**"
       - "crates/testing/kats/**"
-      - .github/workflows/nist-kdf.yml
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/nist-kdf.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 env:
@@ -52,3 +64,11 @@ jobs:
 
       - name: 🏃🏻‍♀️ Test Release
         run: cargo test --verbose --release
+
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/msrv.yml
+    with:
+      crate: libcrux-nist-kdf

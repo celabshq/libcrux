@@ -1,0 +1,35 @@
+name: Curve25519 - Build & Test
+
+on:
+  pull_request:
+    branches: ["main", "dev", "*"]
+    # libcrux-curve25519 and the workspace crates it depends on.
+    paths:
+      - "crates/algorithms/curve25519/**"
+      - "crates/testing/kats/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/curve25519-build-test.yml"
+      - ".github/workflows/crate-build-test.yml"
+      - ".github/workflows/msrv.yml"
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/crate-build-test.yml
+    with:
+      crate: libcrux-curve25519
