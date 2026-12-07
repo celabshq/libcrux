@@ -49,6 +49,13 @@ fn build_peer(features: &[&str]) -> PathBuf {
         "building nonce_control_peer example (features: {features:?}) failed"
     );
 
+    // The nested `cargo build` inherits `CARGO_BUILD_TARGET`, which places
+    // artifacts under `<target-dir>/<triple>/` instead of `<target-dir>/`.
+    let target_dir = match env::var("CARGO_BUILD_TARGET") {
+        Ok(triple) if !triple.is_empty() => target_dir.join(triple),
+        _ => target_dir,
+    };
+
     target_dir
         .join("debug")
         .join("examples")
