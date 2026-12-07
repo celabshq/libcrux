@@ -203,6 +203,10 @@ pub(super) fn init() {
     // Put the slow path into an inline(never) function so we don't
     // bloat the code size at each usage site of init.
     #[inline(never)]
+    // `__cpuid` and `__cpuid_count` are safe functions since Rust
+    // 1.94. We wrap them in `unsafe` to keep this crate building with
+    // older compilers.
+    #[allow(unused_unsafe)]
     fn init_slow() {
         /// Stand-in for a leaf the CPU does not implement; reports no feature.
         const UNSUPPORTED_LEAF: CpuidResult = CpuidResult {
@@ -212,23 +216,28 @@ pub(super) fn init() {
             edx: 0,
         };
 
+        // SAFETY for all `cpuid` calls below: every CPU supported by
+        // a Rust x86 or x86_64 target (i586 or later) implements
+        // `cpuid`. In Intel SGX enclaves, where `cpuid` faults,
+        // `init` returns before calling `init_slow`.
+
         // EAX = 0: Queries the highest basic leaf this CPU implements.
         let CpuidResult {
             eax: max_basic_leaf,
             ..
-        } = __cpuid(0);
+        } = unsafe { __cpuid(0) };
 
         // EAX = 1, ECX = 0: Queries "Processor Info and Feature Bits";
         // Contains information about most x86 features.
         let leaf1 = if max_basic_leaf >= 1 {
-            __cpuid(1)
+            unsafe { __cpuid(1) }
         } else {
             UNSUPPORTED_LEAF
         };
         // EAX = 7, ECX = 0: Queries "Extended Features";
         // Contains information about bmi1, bmi2, and avx2 support.
         let leaf7 = if max_basic_leaf >= 7 {
-            __cpuid_count(7, 0)
+            unsafe { __cpuid_count(7, 0) }
         } else {
             UNSUPPORTED_LEAF
         };
