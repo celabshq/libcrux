@@ -126,7 +126,10 @@ jobs:
           # Checked for the host target only.
           unset CARGO_BUILD_TARGET
           rustc --print=cfg
-          cargo check --verbose -F check-secret-independence -p libcrux-aead
+          # `libcrux-aes` does not support `check-secret-independence`,
+          # so only the ChaCha20-Poly1305 based AEADs are checked here.
+          cargo check --verbose -p libcrux-aead --no-default-features \
+            -F chacha20poly1305,xchacha20poly1305,check-secret-independence
           cargo check --verbose -F check-secret-independence -p libcrux-chacha20poly1305
 
       - name: 🔨 Build
