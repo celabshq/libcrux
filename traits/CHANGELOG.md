@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Declare MSRV (`rust-version`) 1.88.
+- [#1688](https://github.com/celabshq/libcrux/pull/1688): Use secret integer types in `alloc` APIs
 
 ## [0.0.10] (2026-11-19)
 
