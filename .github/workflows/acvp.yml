@@ -42,8 +42,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: Swatinem/rust-cache@v2
-
       # Pulls the image published by docker-acvp-server.yml for .docker/acvp-server, or builds
       # it if it has not been published yet, e.g. when it is changed in this PR.
       - name: 🏃🏻‍♀️ Run

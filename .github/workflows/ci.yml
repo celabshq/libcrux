@@ -72,10 +72,6 @@ jobs:
       - name: 🧹 Cargo fmt
         run: cargo fmt --all -- --check
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       # Includes examples and benchmarks, which the tests don't build.
       - name: 🔨 Check all targets
         run: cargo check --workspace $TEST_EXCLUDE --all-targets --features "$TEST_FEATURES"
@@ -144,6 +140,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-multilib g++-multilib
 
+      # rust-cache only keeps third-party dependencies, not the workspace
+      # crates. Here they make up about a third of the build and the jobs are
+      # the longest ones, so it pays off. The other jobs are short enough that
+      # restoring a cache would save little, and each cache takes up space in
+      # the repository's limited cache storage.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: test-${{ matrix.name }}
@@ -209,10 +210,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-hack
         uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
@@ -321,10 +318,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       - name: Install cargo-hack
         uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
         with:
@@ -368,10 +361,6 @@ jobs:
             thumbv7em-none-eabihf \
             thumbv8m.main-none-eabihf \
             wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: 🔨 no_std crates (thumbv7em-none-eabihf)
         run: RUST_TARGET_FLAG='--target thumbv7em-none-eabihf' ./no-std-build.sh
@@ -448,10 +437,6 @@ jobs:
       - name: 🛠️ Install nightly
         run: rustup toolchain install nightly --profile minimal
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       # The PSQ nonce control interoperability tests build test binaries
       # internally, which doesn't work under ASan.
       - name: 🏃🏻 ASan
@@ -494,10 +479,6 @@ jobs:
       - name: Install valgrind
         run: sudo apt-get update && sudo apt-get install -y valgrind libclang-dev
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       - name: 🏃🏻‍♀️ libcrux-secrets tests
         run: |
           cargo test -p libcrux-secrets --profile release-debug
@@ -536,10 +517,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Criterion's `--test` mode runs every benchmark once instead of
       # measuring.
@@ -582,9 +559,12 @@ jobs:
       - name: 🛠️ Install nightly
         run: rustup toolchain install nightly --profile minimal
 
+      # Only for the cargo-fuzz binary below. Build artifacts are of no use,
+      # as they are built with the latest nightly.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.dir }}
+          shared-key: fuzz
+          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # install-action with cargo-binstall fallback doesn't work for cargo-fuzz
