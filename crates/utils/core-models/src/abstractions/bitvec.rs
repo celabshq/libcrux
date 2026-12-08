@@ -24,6 +24,17 @@ use hax_lib::{int, ToInt};
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub struct BitVec<const N: u64>(FunArray<N, Bit>);
 
+// Under `cfg(hax)`, `libcrux_intrinsics::avx2` models SIMD registers
+// as `BitVec`s, so those must implement `libcrux_secrets::Zeroize` to
+// satisfy trait bounds of zeroizing types that contain SIMD
+// registers. Zeroization is a no-op in extracted code, see
+// `libcrux_secrets::Zeroize`. The implementation is not extracted
+// since proofs must not depend on it.
+#[hax_lib::exclude]
+impl<const N: u64> libcrux_secrets::Zeroize for BitVec<N> {
+    fn zeroize(&mut self) {}
+}
+
 /// Pretty prints a bit slice by group of 8
 #[hax_lib::exclude]
 fn bit_slice_to_string(bits: &[Bit]) -> String {
