@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.0.9] (Unreleased)
 
+### Changed
+
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Declare MSRV (`rust-version`) 1.88.
+
 ### Added
 
 - [#1667](https://github.com/celabshq/libcrux/pull/1667): `Zeroize` trait and `Zeroizing` wrapper for wiping secrets

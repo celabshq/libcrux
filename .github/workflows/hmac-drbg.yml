@@ -7,10 +7,21 @@ on:
   pull_request:
     branches: ["main", "dev", "*"]
     paths:
-      - "crates/algorithms/hmac-drbg/**"
       - "crates/algorithms/hmac/**"
+      - "crates/algorithms/hmac-drbg/**"
+      - "crates/algorithms/sha2/**"
+      - "crates/algorithms/sha3/**"
       - "crates/testing/kats/**"
-      - .github/workflows/hmac-drbg.yml
+      - "crates/utils/core-models/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/hmac-drbg.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 env:

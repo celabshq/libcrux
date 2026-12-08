@@ -6,7 +6,20 @@ on:
     branches: ["main", "dev", "*"]
     paths:
       - "crates/algorithms/aes/**"
+      - "crates/sys/platform/**"
+      - "crates/testing/kats/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/aes-riscv-arm.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,14 +41,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
 
       # Install rust toolchain
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
         with:
-            targets: ${{ matrix.target }}
+          toolchain: stable
+          targets: ${{ matrix.target }}
         name: Install target Rust toolchain
 
       # Build
@@ -60,6 +76,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install target Rust toolchain
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de

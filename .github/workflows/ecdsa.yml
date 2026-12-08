@@ -8,8 +8,17 @@ on:
     branches: ["main", "dev", "*"]
     paths:
       - "crates/algorithms/ecdsa/**"
+      - "crates/algorithms/p256/**"
+      - "crates/algorithms/sha2/**"
       - "crates/testing/kats/**"
-      - .github/workflows/ecdsa.yml
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/macros/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/ecdsa.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 env:

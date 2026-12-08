@@ -8,6 +8,9 @@ on:
     branches: ["main", "dev", "*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -42,12 +45,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
-
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
 
       - name: 🛠️ Setup Rust Nightly
         run: rustup toolchain install nightly
@@ -62,12 +64,12 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Build ...
@@ -75,10 +77,10 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --verbose $RUST_TARGET_FLAG
+          cargo build --verbose
 
       - name: 🔨 Build Release
-        run: cargo build --verbose --release $RUST_TARGET_FLAG
+        run: cargo build --verbose --release
 
       - name: 🏃🏻 Asan MacOS
         if: ${{ matrix.os == 'macos-latest' }}
@@ -89,16 +91,18 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo clean
-          cargo test --verbose --features acvp $RUST_TARGET_FLAG
+          cargo test --verbose --features acvp
 
       - name: 🏃🏻‍♀️ Test Release
         run: |
           cargo clean
-          cargo test --verbose --release --features acvp $RUST_TARGET_FLAG
+          cargo test --verbose --release --features acvp
 
       # Benchmarks
       - name: 🔨 Build Benchmarks
         run: |
+          # Built for the host target only.
+          unset CARGO_BUILD_TARGET
           cargo bench --no-run
   
   mldsa-build-test-status:

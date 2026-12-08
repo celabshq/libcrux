@@ -8,6 +8,9 @@ on:
     branches: ["main", "dev"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -40,12 +43,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
-
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
 
       - name: ⚙️ Setup Ubuntu x86
         if: ${{ matrix.bits == 32 &&  matrix.os == 'ubuntu-latest' }}
@@ -67,12 +69,12 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Set up windows
@@ -94,10 +96,10 @@ jobs:
       # Build ...
 
       - name: 🔨 Build
-        run: cargo build --verbose $RUST_TARGET_FLAG
+        run: cargo build --verbose
 
       - name: 🔨 Build Release
-        run: cargo build --verbose --release $RUST_TARGET_FLAG
+        run: cargo build --verbose --release
 
       # Cross compilation
 
@@ -113,10 +115,10 @@ jobs:
       # Test ...
 
       - name: 🏃🏻‍♀️ Test
-        run: cargo test --verbose $RUST_TARGET_FLAG
+        run: cargo test --verbose
 
       - name: 🏃🏻‍♀️ Test Release
-        run: cargo test --verbose --release $RUST_TARGET_FLAG
+        run: cargo test --verbose --release
 
   libcrux-build-test-status:
     if: ${{ always() }}
@@ -131,12 +133,15 @@ jobs:
         run: exit 1 
 
   wasm:
-    # TODO: configure this to run only on merge_group
-    if: false #${{ github.event_name == 'workflow_dispatch'  || github.event_name == 'merge_group'  }}
+    # Runs on manual dispatch only.
+    # TODO: configure this to run on merge_group.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984
 
       - name: Setup
@@ -149,5 +154,4 @@ jobs:
 
       - name: 🏃🏻‍♀️ Test
         run: CC=emcc AR=emar wasm-pack test --node --features wasm
-
 

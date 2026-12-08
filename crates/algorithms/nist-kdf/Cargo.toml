@@ -6,7 +6,7 @@ version = "0.0.2"
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88.0"
 repository.workspace = true
 
 [dependencies]

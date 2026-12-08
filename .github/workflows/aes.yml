@@ -6,8 +6,20 @@ on:
     branches: ["main", "dev", "*"]
     paths:
       - "crates/algorithms/aes/**"
+      - "crates/sys/platform/**"
       - "crates/testing/kats/**"
+      - "crates/utils/core-models/**"
+      - "crates/utils/intrinsics/**"
+      - "crates/utils/secrets/**"
+      - "traits/**"
+      - "Cargo.toml"
+      - ".github/workflows/aes.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,18 +50,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: taiki-e/install-action@cargo-hack
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
 
       - name: Update dependencies
         run: cargo update
 
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
-
-      - run: echo 'EXCLUDE_FEATURES=--exclude-features simd256' > $GITHUB_ENV
+      - run: echo 'EXCLUDE_FEATURES=simd256' >> "$GITHUB_ENV"
         if: ${{ matrix.os == 'macos-latest' }}
 
-      - run: echo 'EXCLUDE_FEATURES=--exclude-features simd128' > $GITHUB_ENV
+      - run: echo 'EXCLUDE_FEATURES=simd128' >> "$GITHUB_ENV"
         if: ${{ matrix.os != 'macos-latest' }}
 
       - name: 🛠️ Setup Rust Nightly
@@ -65,12 +78,12 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Build ...
@@ -78,10 +91,10 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --lib --examples --benches --verbose $RUST_TARGET_FLAG
+          cargo build --lib --examples --benches --verbose
 
       - name: 🔨 Build Release
-        run: cargo build --lib --examples --benches --verbose --release $RUST_TARGET_FLAG
+        run: cargo build --lib --examples --benches --verbose --release
 
       - name: 🏃🏻 Asan MacOS
         if: ${{ matrix.os == 'macos-latest' }}
@@ -92,33 +105,33 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo clean
-          cargo test --verbose --features acvp $RUST_TARGET_FLAG
+          cargo test --verbose --features acvp
 
       - name: 🏃🏻‍♀️ Test Release
         run: |
           cargo clean
-          cargo test --verbose --features acvp --release $RUST_TARGET_FLAG
+          cargo test --verbose --features acvp --release
 
       - name: 🏃🏻‍♀️ Test Portable
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --features acvp $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --features acvp
 
       - name: 🏃🏻‍♀️ Test Portable Release
         run: |
           cargo clean
-          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --features acvp --release $RUST_TARGET_FLAG
+          LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --features acvp --release
 
       - name: 🏃🏻‍♀️ Test Kyber
         run: |
           cargo clean
-          cargo test ,kyber --verbose $RUST_TARGET_FLAG
+          cargo test ,kyber --verbose
 
       - name: 🏃🏻‍♀️ Cargo Test Features
         if: ${{ matrix.bits == 64 }}
         run: |
           cargo clean
-          cargo hack test --each-feature $EXCLUDE_FEATURES --verbose $RUST_TARGET_FLAG
+          cargo hack test --each-feature --exclude-features "$EXCLUDE_FEATURES" --verbose
 
   build-intel-macos:
     runs-on: macos-15-intel
@@ -129,6 +142,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Update dependencies
         run: cargo update
@@ -154,6 +169,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: 🛠️ Setup Rust Nightly
         run: |

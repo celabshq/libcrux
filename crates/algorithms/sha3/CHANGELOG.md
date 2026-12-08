@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.0.13] (Unreleased)
 
+### Changed
+
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Declare MSRV (`rust-version`) 1.88.
+
 ### Added
 
 - [#1667](https://github.com/celabshq/libcrux/pull/1667): Zeroize the Keccak state and the padded last block after one-shot hashing, and the incremental/XOF states on drop.

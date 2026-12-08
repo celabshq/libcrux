@@ -8,6 +8,9 @@ on:
     branches: ["main", "dev", "*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -43,9 +46,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
-        if: ${{ matrix.bits == 64 }}
+        with:
+          persist-credentials: false
 
       - name: 🛠️ Setup Rust Nightly
         run: rustup toolchain install nightly
@@ -60,12 +62,12 @@ jobs:
       # Set up 32 bit systems
 
       - name: 🛠️ Config Windows x86
-        run: echo "RUST_TARGET_FLAG=--target=i686-pc-windows-msvc" > $GITHUB_ENV
+        run: echo "CARGO_BUILD_TARGET=i686-pc-windows-msvc" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'windows-latest' }}
 
       - name: 🛠️ Config Linux x86
         run: |
-          echo "RUST_TARGET_FLAG=--target=i686-unknown-linux-gnu" > $GITHUB_ENV
+          echo "CARGO_BUILD_TARGET=i686-unknown-linux-gnu" >> "$GITHUB_ENV"
         if: ${{ matrix.bits == 32 && matrix.os == 'ubuntu-latest' }}
 
       # Build ...
@@ -73,13 +75,13 @@ jobs:
       - name: 🔨 Build
         run: |
           rustc --print=cfg
-          cargo build --verbose $RUST_TARGET_FLAG
-          cargo build --verbose $RUST_TARGET_FLAG -F error-in-core
+          cargo build --verbose
+          cargo build --verbose -F error-in-core
 
       - name: 🔨 Build Release
         run: |
-          cargo build --verbose --release $RUST_TARGET_FLAG
-          cargo build --verbose --release $RUST_TARGET_FLAG -F error-in-core
+          cargo build --verbose --release
+          cargo build --verbose --release -F error-in-core
 
       - name: 🏃🏻 Asan MacOS
         if: ${{ matrix.os == 'macos-latest' }}
@@ -94,6 +96,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Add no_std target
         run: rustup target add thumbv6m-none-eabi

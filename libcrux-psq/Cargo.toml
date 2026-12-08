@@ -7,6 +7,7 @@ readme = "README.md"
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
+rust-version = "1.94.0"
 repository.workspace = true
 publish = true
 
