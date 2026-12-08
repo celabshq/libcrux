@@ -151,6 +151,7 @@ mod conversions {
     r#"
     unfold type t_e_ee_m256i = $:{__m256i}
     unfold type t_e_ee_m128i = $:{__m128i}
+    unfold type t_e_ee_m256 = $:{__m256}
 "#
 )]
 const _: () = {};
