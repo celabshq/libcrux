@@ -510,7 +510,7 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
     /// `key` must be at least of length `num_bytes()`
     pub fn to_bytes(&self, key: &mut [u8]) -> Result<(), Error> {
         if key.len() < Self::num_bytes() {
-            return Err(Error::InvalidInputLength);
+            return Err(Error::InvalidOutputLength);
         }
 
         let mut offset = 0;
