@@ -40,8 +40,8 @@ pub(crate) fn xor_bytes(a: &[u8], b: &[u8]) -> Vec<u8> {
 #[test]
 fn test_concat() {
     let a = "blabla";
-    let b = "RFCXXXX ";
-    let expected = "blablaRFCXXXX ";
+    let b = "RFC1697 ";
+    let expected = "blablaRFC1697 ";
     assert_eq!(
         expected.as_bytes()[..],
         concat(&[a.as_bytes(), b.as_bytes()])[..]

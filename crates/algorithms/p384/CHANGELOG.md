@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Lower MSRV (`rust-version`) from 1.89 to 1.88.
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Lower MSRV (`rust-version`) from 1.89 to 1.88.
 
 ### Added
 

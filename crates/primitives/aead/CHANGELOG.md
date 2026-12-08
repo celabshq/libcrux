@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Fix the build with `--no-default-features` and with only AES-GCM features enabled.
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Fix the build with `--no-default-features` and with only AES-GCM features enabled.
 
 ### Changed
 
-- [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Declare MSRV (`rust-version`) 1.88.
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Declare MSRV (`rust-version`) 1.88.
 
 ## [0.0.11] (2026-11-19)
 
