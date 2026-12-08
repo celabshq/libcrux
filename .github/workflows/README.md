@@ -28,6 +28,13 @@ only). The cache only holds third-party dependencies, so it is worth it only for
 long jobs; everywhere else it would mostly take up space in the repository's
 10 GB of cache storage, which the Nix stores of the hax jobs already fill.
 
+macOS runners are scarce: GitHub runs at most 5 macOS jobs at a time for the
+whole organization, while there are plenty of Linux runners. The only
+macOS-specific code is the CPU feature detection in `libcrux-platform`, so
+macOS gets one test job (`test (aarch64-macos)`) and one job that builds all C
+extractions (`macos` in `c.yml`). Everything that is about aarch64 rather than
+macOS (NEON code, sanitizers, benchmarks, fuzzing) runs on `ubuntu-24.04-arm`.
+
 The C extractions are slow, so pull requests skip the ones whose inputs they
 don't change. The inputs are derived from the extracted crates with
 `cargo metadata` (see `c-extraction.yml`), so they aren't maintained by hand
@@ -47,7 +54,7 @@ queue never reports a problem that the pull request could have shown.
 | Tests on all other platforms         | ✓            |             | ✓              | ✓       |
 | Feature combinations, MSRV           | ✓            |             | ✓              | ✓       |
 | no_std, wasm, cross, sanitizers, valgrind, benchmarks | ✓ |       | ✓              | ✓       |
-| Fuzzing                              | 30 s/target  |             | 30 s/target    | 5 min/target, Linux and macOS |
+| Fuzzing                              | 30 s/target  |             | 30 s/target    | 5 min/target, x86_64 and aarch64 Linux |
 | C extraction diff, build and test    | if inputs changed | ✓      | ✓              |         |
 | hax extraction and lax               | ✓            | ML-KEM extraction | ML-KEM, ML-DSA | ✓ |
 | ACVP validation                      |              |             |                | ✓       |
