@@ -37,7 +37,9 @@ jobs:
 
   # Checks every published crate with the `rust-version` it declares, with
   # default features and with `--no-default-features`. Only the library
-  # targets are checked, so dev-dependencies don't affect the MSRV.
+  # targets are checked, so dev-dependencies don't affect the MSRV. The
+  # `libcrux` crate declares no `rust-version` and is not checked; its MSRV
+  # is only documented in the Readme.
   msrv:
     if: ${{ github.event_name != 'merge_group' }}
     runs-on: ubuntu-latest
@@ -65,17 +67,12 @@ jobs:
 
       # cargo-hack installs each declared `rust-version` with rustup.
       - name: Check with default features
-        run: cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going
+        run: cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going --exclude libcrux
 
-      # The `staticlib` and `cdylib` crate types of `libcrux` need `std` for a
-      # panic handler, so without default features it is checked as an rlib.
       - name: Check with --no-default-features
         run: |
           cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going \
             --no-default-features --exclude libcrux
-          msrv=$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "libcrux") | .rust_version')
-          cargo "+$msrv" rustc -p libcrux --lib --profile check --crate-type rlib --no-default-features
 
   fmt-status:
     if: ${{ always() }}
