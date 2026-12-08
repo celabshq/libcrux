@@ -10,10 +10,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [#1697](https://github.com/celabshq/libcrux/pull/1697): Declare MSRV (`rust-version`) 1.88.
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental API:
+  `alloc::decapsulate` now returns `Result<MlKemSharedSecret, Error>` and fails with
+  `Error::InvalidKeyPair` instead of panicking when the keys belong to a different
+  parameter set; `alloc::encapsulate2` fails with `Error::InvalidState` for a state of a
+  different parameter set
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental
+  API: `pk2_bytes` now returns `Result<(), Error>` and fails with
+  `Error::InvalidOutputLength` on a short output buffer instead of panicking
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): Incremental API: Short buffers
+  return an error in debug builds as well, instead of failing a `debug_assert!`
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental API:
+  `encapsulate2` now returns `Result<Ciphertext2, Error>`
 
 ### Added
 
 - [#1667](https://github.com/celabshq/libcrux/pull/1667): Zeroize private keys on drop and intermediate values in key generation, encapsulation and decapsulation.
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): Incremental API: Export the
+  `Error` type from `mlkem512::incremental`, `mlkem768::incremental` and
+  `mlkem1024::incremental`
+
+### Removed
+
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental API:
+  Removed `From<&[u8; LEN]>` for `PublicKey2`, which skipped the modulus check; use
+  `TryFrom<&[u8]>` instead
+
+### Fixed
+
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): Incremental API: `encapsulate2`
+  computed a wrong ciphertext for a serialized state with coefficients outside the range
+  the crate writes. Deserialization now rejects coefficients outside that range, returning
+  an Error.
 
 ## [0.0.12] (2026-11-19)
 
