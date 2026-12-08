@@ -1,0 +1,130 @@
+name: C
+
+# Checks all C extractions with c-extraction.yml: on pull requests and in the
+# merge queue, the code is re-extracted, compared with the committed code, and
+# built and tested on Linux and Windows. Pull requests skip the extractions
+# whose inputs they don't change. The `macos` job builds and tests all of them
+# on macOS.
+#
+# The only required status check of this workflow is the `c` job at the end.
+
+on:
+  merge_group:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+# The extract job pulls the CI image from ghcr.io, the setup job lists the
+# files changed by a pull request.
+permissions:
+  contents: read
+  packages: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extraction:
+    strategy:
+      fail-fast: false
+      matrix:
+        extraction:
+          - ml-kem-c
+          - ml-kem-c-header-only
+          - ml-kem-cpp-header-only
+          - ml-dsa-header-only
+          - combined
+    uses: ./.github/workflows/c-extraction.yml
+    with:
+      extraction: ${{ matrix.extraction }}
+
+  # All extractions in one job, as macOS runners are scarce, and only if any
+  # of them was checked. This builds the committed code: the extraction jobs
+  # already fail if it differs from a fresh extraction.
+  macos:
+    needs: [extraction]
+    if: ${{ !cancelled() && needs.extraction.outputs.ran == 'true' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The output directories of the extractions in c-extraction.yml.
+      - name: 🔨 Build and 🏃🏻‍♀️ Test
+        run: |
+          failed=()
+          for dir in \
+            libcrux-ml-kem/extracts/c/generated \
+            libcrux-ml-kem/extracts/c_header_only/generated \
+            libcrux-ml-kem/extracts/cpp_header_only/generated \
+            libcrux-ml-dsa/cg \
+            combined_extraction/c \
+            combined_extraction/c-header-only
+          do
+            echo "::group::$dir"
+            (
+              cd "$dir" &&
+              cmake -B build -DCMAKE_BUILD_TYPE=Debug &&
+              cmake --build build --config Debug &&
+              ctest --test-dir build -C Debug --output-on-failure
+            ) || failed+=("$dir")
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -ne 0 ]; then
+            echo "::error::Build or tests failed for: ${failed[*]}"
+            exit 1
+          fi
+
+  # The committed C++ header-only ML-KEM on a big-endian architecture. On pull
+  # requests, only when that code or this workflow changed.
+  s390x:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@v4
+        id: changes
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          filters: |
+            s390x:
+              - "libcrux-ml-kem/extracts/cpp_header_only/generated/**"
+              - ".github/workflows/c.yml"
+      - uses: uraimo/run-on-arch-action@v3
+        name: Run
+        if: ${{ github.event_name != 'pull_request' || steps.changes.outputs.s390x == 'true' }}
+        with:
+          arch: s390x
+          distro: ubuntu22.04
+
+          # Speed up builds by storing container images in
+          # a GitHub package registry.
+          githubToken: ${{ github.token }}
+
+          run: |
+            apt-get -y update
+            apt-get install -y curl gcc g++ make cmake ninja-build git
+            cd libcrux-ml-kem/extracts/cpp_header_only/generated
+            cmake -B build -G"Ninja Multi-Config"
+            cmake --build build
+            ./build/Debug/ml_kem_test768
+
+  # The required status check.
+  c:
+    if: ${{ always() }}
+    needs: [extraction, macos, s390x]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = true ]; then
+            echo "::error::Some jobs failed or were cancelled."
+            exit 1
+          fi

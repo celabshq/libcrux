@@ -213,10 +213,11 @@ known answer tests above.
 
 ### CI
 
-- The algorithm crates' workflows run the file-based tests, including on the portable
-  implementation (`LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1`).
+- [`ci.yml`](../../.github/workflows/ci.yml) runs the file-based tests with the rest of the
+  workspace, including on the portable implementation
+  (`LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1`).
 - [`acvp.yml`](../../.github/workflows/acvp.yml) runs `cargo xtask acvp run` on x86_64 and
-  aarch64 Linux.
+  aarch64 Linux, nightly and on demand.
 - [`docker-acvp-server.yml`](../../.github/workflows/docker-acvp-server.yml) publishes the
   ACVP-Server image to `ghcr.io/<repository>-acvp-server` when `.docker/acvp-server` changes on
   `main`, tagged with the git tree hash of that directory. `cargo xtask acvp` pulls the image

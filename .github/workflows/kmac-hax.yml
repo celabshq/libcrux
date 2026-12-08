@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: hacspec/hax-actions@main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
           fstar: ${{ env.FSTAR_REV }}
@@ -64,7 +64,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: hacspec/hax-actions@main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
           fstar: ${{ env.FSTAR_REV }}
@@ -91,7 +91,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: hacspec/hax-actions@main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
           fstar: ${{ env.FSTAR_REV }}

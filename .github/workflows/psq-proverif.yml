@@ -46,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: hacspec/hax-actions@1f01b89579f425ad7c1e66aebbd5df7e688cb576 # main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: ${{ env.HAX_REF }}
 

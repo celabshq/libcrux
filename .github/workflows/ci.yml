@@ -1,0 +1,636 @@
+name: CI
+
+# Builds and tests all Rust crates of the workspace. See README.md in this
+# directory for how the jobs are split between pull requests, the merge queue
+# and the nightly run.
+#
+# The only required status check of this workflow is the `ci` job at the end.
+# New jobs must be added to its `needs`.
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: ["main"]
+  # Nightly, to catch breakage from new releases of third-party dependencies
+  # (there is no committed Cargo.lock), and for longer fuzzing runs.
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The release profile uses fat LTO with a single codegen unit, which makes
+  # linking every test binary slow. Tests in release mode are about optimized
+  # code, which this still is.
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  # Workspace members that are not tested in the platform matrix: benchmarks
+  # and fuzz targets have their own jobs, ctgrind-test is run under valgrind.
+  TEST_EXCLUDE: >-
+    --exclude benchmarks
+    --exclude ctgrind-test
+    --exclude libcrux-aes-fuzz
+    --exclude libcrux-drbg-fuzz
+    --exclude libcrux-ecdsa-fuzz
+    --exclude libcrux-ml-kem-fuzz
+    --exclude libcrux-p384-fuzz
+    --exclude libcrux-psq-fuzz
+  # Features enabled on top of the default features when testing the
+  # workspace. Mutually exclusive features (e.g. `simd128`/`simd256`,
+  # `check-secret-independence`) are covered by the `features` job.
+  TEST_FEATURES: >-
+    libcrux-aes/acvp,
+    libcrux-ml-dsa/acvp,
+    libcrux-ml-kem/kyber,
+    libcrux-psq/classic-mceliece,
+    libcrux-psq/nonce-control,
+    libcrux-psq/v1,
+    hpke-rs/std,
+    hpke-rs/serialization,
+    hpke-rs/hazmat,
+    hpke-rs/rustcrypto,
+    hpke-rs/libcrux,
+    hpke-rs/experimental
+
+jobs:
+  # Fast checks that also run in the merge queue.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🧹 Cargo fmt
+        run: cargo fmt --all -- --check
+
+      # Includes examples and benchmarks, which the tests don't build.
+      - name: 🔨 Check all targets
+        run: cargo check --workspace $TEST_EXCLUDE --all-targets --features "$TEST_FEATURES"
+
+      # Only the crates that are clippy-clean so far.
+      - name: 📎 Clippy
+        run: |
+          cargo clippy --no-deps --all-targets --all-features \
+            -p libcrux-nist-kdf -p libcrux-p384 -- -D warnings
+
+  # Builds and tests the workspace on each platform, in debug and release
+  # mode. Targets that differ from the runner's host are cross compiled, for
+  # which the build scripts disable SIMD, so they test the portable code.
+  test:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x86_64-linux
+            runner: ubuntu-latest
+            doc: true
+          - name: x86_64-linux, portable
+            runner: ubuntu-latest
+            portable: true
+          - name: aarch64-linux
+            runner: ubuntu-24.04-arm
+          - name: aarch64-linux, portable
+            runner: ubuntu-24.04-arm
+            portable: true
+          - name: aarch64-macos
+            runner: macos-latest
+          - name: x86_64-windows
+            runner: windows-latest
+          - name: i686-linux
+            runner: ubuntu-latest
+            target: i686-unknown-linux-gnu
+          - name: i686-windows
+            runner: windows-latest
+            target: i686-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      LIBCRUX_DISABLE_SIMD128: ${{ matrix.portable && '1' || '' }}
+      LIBCRUX_DISABLE_SIMD256: ${{ matrix.portable && '1' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Only set for cross targets: an empty CARGO_BUILD_TARGET breaks nextest.
+      - name: 🛠️ Add target
+        if: ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup target add "$TARGET"
+          echo "CARGO_BUILD_TARGET=$TARGET" >> "$GITHUB_ENV"
+
+      - name: 🛠️ Install multilib
+        if: ${{ matrix.target == 'i686-unknown-linux-gnu' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib g++-multilib
+
+      # rust-cache only keeps third-party dependencies, not the workspace
+      # crates. Here they make up about a third of the build and the jobs are
+      # the longest ones, so it pays off. The other jobs are short enough that
+      # restoring a cache would save little, and each cache takes up space in
+      # the repository's limited cache storage.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: nextest
+
+      - name: 🏃🏻‍♀️ Test
+        run: |
+          rustc --print=cfg
+          cargo nextest run --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
+
+      - name: 🏃🏻‍♀️ Test Release
+        run: cargo nextest run --no-fail-fast --release --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
+
+      # Can't be enabled for the whole workspace, see TEST_FEATURES.
+      - name: 🏃🏻‍♀️ Test Secret Independence
+        run: |
+          cargo nextest run --no-fail-fast -p libcrux-secrets --features check-secret-independence
+          cargo nextest run --no-fail-fast --release -p libcrux-secrets --features check-secret-independence
+
+      # nextest doesn't run doctests. They don't depend on the platform.
+      - name: 🏃🏻‍♀️ Doctests
+        if: ${{ matrix.doc }}
+        run: cargo test --doc --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
+
+  # The tests on x86_64 Linux, on the merged result. Everything else ran on
+  # the pull request already.
+  test-merged:
+    if: ${{ github.event_name == 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test-x86_64-linux
+          save-if: false
+
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: nextest
+
+      - name: 🏃🏻‍♀️ Test
+        run: cargo nextest run --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
+
+  # Every crate with every feature on its own and pairs of features, and the
+  # tests with each feature for the crates whose features select
+  # implementations.
+  features:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: features (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-hack
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
+
+      # `--no-dev-deps` keeps dev-dependencies from enabling features that
+      # would otherwise hide missing feature dependencies.
+      # aarch64 only checks the crates with architecture-specific features.
+      - name: 🔨 Check feature combinations
+        run: |
+          failed=()
+          check() {
+            local crate=$1
+            shift
+            cargo hack check -p "$crate" --no-dev-deps --keep-going "$@" || failed+=("$crate")
+          }
+          powerset=(--feature-powerset --depth 2)
+
+          # `simd256` only builds on x86_64, `simd128` only on aarch64.
+          case "$RUNNER_ARCH" in
+            X64) no_simd=simd128 ;;
+            ARM64) no_simd=simd256 ;;
+          esac
+
+          for crate in libcrux-aes libcrux-intrinsics libcrux-ml-dsa libcrux-sha3; do
+            check "$crate" "${powerset[@]}" --exclude-features "$no_simd"
+          done
+          # Known issue: `check-secret-independence` doesn't build with any
+          # parameter set.
+          check libcrux-ml-kem "${powerset[@]}" --exclude-features "$no_simd" \
+            --mutually-exclusive-features check-secret-independence,mlkem512 \
+            --mutually-exclusive-features check-secret-independence,mlkem768 \
+            --mutually-exclusive-features check-secret-independence,mlkem1024
+
+          if [ "$RUNNER_ARCH" = X64 ]; then
+            for crate in \
+              hpke-rs-crypto \
+              hpke-rs-rust-crypto \
+              libcrux-blake2 \
+              libcrux-chacha20poly1305 \
+              libcrux-curve25519 \
+              libcrux-digest \
+              libcrux-ecdh \
+              libcrux-ecdsa \
+              libcrux-ed25519 \
+              libcrux-hacl-rs \
+              libcrux-hkdf \
+              libcrux-hmac \
+              libcrux-hmac-drbg \
+              libcrux-kem \
+              libcrux-kmac \
+              libcrux-macros \
+              libcrux-nist-kdf \
+              libcrux-p256 \
+              libcrux-p384 \
+              libcrux-platform \
+              libcrux-poly1305 \
+              libcrux-psq \
+              libcrux-rsa \
+              libcrux-secrets \
+              libcrux-sha2 \
+              libcrux-traits
+            do
+              check "$crate" "${powerset[@]}"
+            done
+
+            for crate in hpke-rs hpke-rs-libcrux; do
+              check "$crate" "${powerset[@]}" \
+                --mutually-exclusive-features draft-connolly-cfrg-hpke-mlkem,draft-ietf-hpke-pq
+            done
+            # Known issue: `libcrux-aes` does not support `check-secret-independence`.
+            check libcrux-aead "${powerset[@]}" \
+              --mutually-exclusive-features check-secret-independence,aesgcm128 \
+              --mutually-exclusive-features check-secret-independence,aesgcm256
+            # Too many features for a powerset; the crate is also not buildable
+            # without `std` (staticlib/cdylib crate types).
+            check libcrux --each-feature --features std
+          fi
+
+          if [ ${#failed[@]} -ne 0 ]; then
+            echo "::error::Feature checks failed for: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: 🏃🏻‍♀️ Test each feature
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) no_simd=simd128 ;;
+            ARM64) no_simd=simd256 ;;
+          esac
+          cargo hack test --each-feature --exclude-features "$no_simd" -p libcrux-ml-kem -p libcrux-aes
+          cargo hack test --each-feature -p libcrux-ecdsa
+          cargo hack test --each-feature --exclude-features _testing-apis -p libcrux-hmac-drbg
+
+  # Checks every published crate with the `rust-version` it declares, with
+  # default features and with `--no-default-features`. Only the library
+  # targets are checked, so dev-dependencies don't affect the MSRV. The
+  # `libcrux` crate declares no `rust-version` and is not checked; its MSRV is
+  # only documented in the Readme.
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-hack
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
+
+      # Prefer dependency versions compatible with the workspace members'
+      # `rust-version`, like `cargo update` does for users on an old
+      # toolchain.
+      - name: Generate MSRV-aware lockfile
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo generate-lockfile
+
+      # cargo-hack installs each declared `rust-version` with rustup.
+      - name: Check with default features
+        run: cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going --exclude libcrux
+
+      - name: Check with --no-default-features
+        run: |
+          cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going \
+            --no-default-features --exclude libcrux
+
+  # Builds for targets that can't run tests on GitHub's runners: bare metal
+  # (no_std), wasm and mobile.
+  cross-build:
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🛠️ Add targets
+        run: |
+          rustup target add \
+            aarch64-apple-ios \
+            aarch64-linux-android \
+            riscv64gc-unknown-none-elf \
+            thumbv6m-none-eabi \
+            thumbv7em-none-eabi \
+            thumbv7em-none-eabihf \
+            thumbv8m.main-none-eabihf \
+            wasm32-unknown-unknown
+
+      - name: 🔨 no_std crates (thumbv7em-none-eabihf)
+        run: RUST_TARGET_FLAG='--target thumbv7em-none-eabihf' ./no-std-build.sh
+
+      - name: 🔨 no_std crates (wasm32-unknown-unknown)
+        run: RUST_TARGET_FLAG='--target wasm32-unknown-unknown' ./no-std-build.sh
+
+      # A target without atomics.
+      - name: 🔨 thumbv6m-none-eabi
+        run: |
+          cargo check --lib --target thumbv6m-none-eabi -p libcrux-platform -p libcrux-secrets -p libcrux-traits
+          cargo check --lib --target thumbv6m-none-eabi -p libcrux-secrets --features check-secret-independence
+          cargo check --lib --target thumbv6m-none-eabi -p libcrux-ecdh --no-default-features
+
+      - name: 🔨 AES (bare metal)
+        run: |
+          for target in thumbv7em-none-eabihf thumbv7em-none-eabi thumbv8m.main-none-eabihf riscv64gc-unknown-none-elf; do
+            cargo build -p libcrux-aes --target "$target"
+            cargo build -p libcrux-aes --target "$target" --release
+          done
+
+      # A target that lacks a pre-compiled libstd, to check that no dependency
+      # uses libstd.
+      - name: 🔨 HPKE (no_std)
+        working-directory: crates/protocols/hpke/no-std-support-check
+        run: cargo check --target thumbv7em-none-eabihf
+
+      - name: 🔨 HPKE (wasm, Android, iOS)
+        run: |
+          for target in wasm32-unknown-unknown aarch64-linux-android aarch64-apple-ios; do
+            cargo build -p hpke-rs --target "$target"
+            cargo build -p hpke-rs --target "$target" --release
+          done
+
+  # Tests on architectures without GitHub runners, emulated with QEMU.
+  cross-test:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: cross-test (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [riscv64gc-unknown-linux-gnu, armv7-unknown-linux-gnueabihf]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install cross
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cross@0.2.5
+
+      - name: 🏃🏻‍♀️ Test AES
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cross test -p libcrux-aes --target "$TARGET"
+          cross test -p libcrux-aes --target "$TARGET" --release
+
+  # AddressSanitizer needs nightly.
+  sanitizers:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: sanitizers (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    env:
+      RUSTFLAGS: -Zsanitizer=address
+      RUSTDOCFLAGS: -Zsanitizer=address
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🛠️ Install nightly
+        run: rustup toolchain install nightly --profile minimal
+
+      # The PSQ nonce control interoperability tests build test binaries
+      # internally, which doesn't work under ASan. The explicit `--target`
+      # keeps the sanitizer out of build scripts and proc macros.
+      - name: 🏃🏻 ASan
+        run: |
+          host=$(rustc +nightly -vV | sed -n 's/^host: //p')
+          cargo +nightly test --release --target "$host" \
+            -p libcrux-aead \
+            -p libcrux-aes \
+            -p libcrux-ecdh \
+            -p libcrux-kem \
+            -p libcrux-ml-dsa \
+            -p libcrux-ml-kem \
+            -p libcrux-psq \
+            -p libcrux-secrets \
+            -p libcrux-sha3 \
+            -p libcrux-traits \
+            -- \
+            --skip nonce_control_initiator_interoperates_with_default_responder \
+            --skip default_initiator_interoperates_with_nonce_control_responder
+
+  # Constant-time tests: secret-dependent branches and memory accesses show up
+  # as uses of uninitialized memory under valgrind.
+  valgrind:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: valgrind (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    env:
+      RUSTFLAGS: --cfg valgrind_ct_test
+      VALGRIND: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind libclang-dev
+
+      - name: 🏃🏻‍♀️ libcrux-secrets tests
+        run: |
+          cargo test -p libcrux-secrets --profile release-debug
+          cargo test -p libcrux-secrets --profile release-debug --features check-secret-independence
+
+      # Every binary of ctgrind-test, so new ones are picked up automatically,
+      # except for the `ctgrind-test` demo itself.
+      - name: 🏃🏻‍♀️ ctgrind-test
+        if: ${{ runner.arch == 'X64' }}
+        run: |
+          cargo build -p ctgrind-test --profile release-debug --bins
+          failed=()
+          for bin in $(cargo metadata --no-deps --format-version 1 \
+              | jq -r '.packages[] | select(.name == "ctgrind-test") | .targets[]
+                  | select(.kind == ["bin"] and .name != "ctgrind-test") | .name'); do
+            echo "::group::$bin"
+            $VALGRIND "target/release-debug/$bin" || failed+=("$bin")
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -ne 0 ]; then
+            echo "::error::Valgrind failed for: ${failed[*]}"
+            exit 1
+          fi
+
+  # Benchmarks are built and each one is run once, so they don't break.
+  # Performance is tracked by the *-bench workflows. aarch64 Linux instead of
+  # macOS for the NEON code, as macOS runners are scarce.
+  benchmarks:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: benchmarks (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Criterion's `--test` mode runs every benchmark once instead of
+      # measuring.
+      - name: 🏃🏻‍♀️ Run benchmarks as tests
+        run: |
+          cargo bench -p benchmarks -- --test
+          cargo bench -p libcrux-p384 --all-features -- --test
+          cargo bench --workspace --exclude benchmarks --exclude ctgrind-test --no-run
+
+  # Short fuzzing runs on pull requests, longer ones on x86_64 and aarch64
+  # Linux in the nightly run. Every target listed by `cargo fuzz list` is run.
+  fuzz:
+    if: ${{ github.event_name != 'merge_group' }}
+    name: fuzz (${{ matrix.dir }}, ${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - crates/algorithms/aes
+          - crates/algorithms/ecdsa
+          - crates/algorithms/hmac-drbg
+          - crates/algorithms/p384
+          - crates/protocols/hpke
+          - libcrux-ml-kem
+          - libcrux-psq
+        runner: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest", "ubuntu-24.04-arm"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 300 || 30 }}
+      # https://github.com/rust-fuzz/cargo-fuzz/issues/384
+      CARGO_PROFILE_RELEASE_LTO: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🛠️ Install nightly
+        run: rustup toolchain install nightly --profile minimal
+
+      # Only for the cargo-fuzz binary below. Build artifacts are of no use,
+      # as they are built with the latest nightly.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: fuzz
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # install-action with cargo-binstall fallback doesn't work for cargo-fuzz
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: 🏃🏻‍♀️ Fuzz
+        run: |
+          cargo +nightly fuzz build
+          for target in $(cargo +nightly fuzz list); do
+            echo "::group::$target"
+            cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS"
+            echo "::endgroup::"
+          done
+
+  # Runs on manual dispatch only.
+  wasm:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984
+
+      - name: Setup
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-pack
+
+      - name: 🔨 Build
+        run: CC=emcc AR=emar cargo build --features wasm --target wasm32-unknown-unknown
+
+      - name: 🏃🏻‍♀️ Test
+        run: CC=emcc AR=emar wasm-pack test --node --features wasm
+
+  # The required status check. Jobs that are skipped (e.g. in the merge queue)
+  # count as passed.
+  ci:
+    if: ${{ always() }}
+    needs:
+      - lint
+      - test
+      - test-merged
+      - features
+      - msrv
+      - cross-build
+      - cross-test
+      - sanitizers
+      - valgrind
+      - benchmarks
+      - fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = true ]; then
+            echo "::error::Some jobs failed or were cancelled."
+            exit 1
+          fi

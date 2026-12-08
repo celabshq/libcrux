@@ -134,32 +134,38 @@ Every extraction is checked by the reusable workflow
 [`c-extraction.yml`](.github/workflows/c-extraction.yml), so they are all
 treated the same:
 
-- **Pull requests:** the committed C code is built and tested.
-- **Merge queue, pushes to `main`/`dev`, manual runs:** the code is
-  re-extracted in the CI Docker image. The job fails if the result differs
+- **Pull requests, merge queue, pushes to `main`, manual runs:** the code
+  is re-extracted in the CI Docker image. The job fails if the result differs
   from the committed code, ignoring the tool revisions in the file headers
   (see `libcrux-ml-kem/extracts/common/headers_kill_revs.sh`). The freshly
   extracted code is then built and tested.
+- **Pull requests that don't change an extraction's inputs** skip it. The
+  inputs are the extracted crates and the workspace crates they depend on
+  (found with `cargo metadata`), the extraction's directory and outputs, the
+  scripts in `libcrux-ml-kem/extracts/common`, the root `Cargo.toml` and the C
+  workflows. The merge queue always runs every extraction.
+- **Pull requests from forks:** they can't pull the CI image, so only the
+  committed C code is built and tested.
 - **Changes to `.docker/c/`:** the `latest` image doesn't contain them yet, so
   the regular workflows only build the committed code, and
   `docker-c-build-test.yml` re-extracts and checks everything with the newly
   built image instead.
 
-Building and testing runs on Linux (clang), macOS and Windows with
+Building and testing runs on x86_64 and aarch64 Linux (clang), macOS and
+Windows with
 `cmake -B build -DCMAKE_BUILD_TYPE=Debug`, `cmake --build build --config Debug`
 and `ctest --test-dir build -C Debug --output-on-failure` in each output
 directory. Every `CMakeLists.txt` registers its tests with `ctest`, running
 them from the source directory so the KAT files are found.
 
-| Workflow                    | Extractions                                                    |
-|-----------------------------|----------------------------------------------------------------|
-| `mlkem-c.yml`               | ML-KEM `c`, `c_header_only`, `cpp_header_only`                 |
-| `mldsa-c.yml`               | ML-DSA `cg`                                                    |
-| `combined-extraction-c.yml` | `combined_extraction/c` and `c-header-only` (one extraction run) |
-| `docker-c-build-test.yml`   | All of the above, with a freshly built Docker image            |
+| Workflow                  | Extractions                                          |
+|---------------------------|------------------------------------------------------|
+| `c.yml`                   | All of them, plus the C++ header-only ML-KEM on s390x |
+| `docker-c-build-test.yml` | All of them, with a freshly built Docker image       |
 
-When you change Rust code that is extracted, re-extract and commit the result.
-Otherwise the diff jobs fail in the merge queue.
+When you change Rust code that is extracted, re-extract and commit the result
+(`nix run .#ml-kem-extract`, `.#ml-dsa-extract`, `.#combined-extract`).
+Otherwise the diff jobs fail on the pull request.
 
 ## Side-Channel Resistance and Zeroization
 
