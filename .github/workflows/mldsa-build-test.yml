@@ -105,18 +105,9 @@ jobs:
           unset CARGO_BUILD_TARGET
           cargo bench --no-run
   
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-ml-dsa
-
   mldsa-build-test-status:
     if: ${{ always() }}
-    needs: [build, msrv]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

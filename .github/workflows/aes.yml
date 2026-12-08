@@ -14,7 +14,6 @@ on:
       - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/aes.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -186,11 +185,3 @@ jobs:
 
       - name: 🏃🏻‍♀️ Encrypt256
         run: CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz run encrypt256 -- -runs=100000
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-aes

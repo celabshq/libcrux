@@ -105,18 +105,9 @@ jobs:
           rustc --print=cfg
           cargo check --lib --verbose --target thumbv6m-none-eabi
           
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-platform
-
   platform-build-test-status:
     if: ${{ always() }}
-    needs: [platform, build-no_std, msrv]
+    needs: [platform, build-no_std]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

@@ -29,7 +29,6 @@ on:
       - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/hpke-rust.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
 
@@ -160,14 +159,3 @@ jobs:
       - name: build crates in no-std mode
         run: cargo check --target thumbv7em-none-eabihf
         working-directory: ./crates/protocols/hpke/no-std-support-check
-
-  msrv:
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [hpke-rs, hpke-rs-crypto, hpke-rs-libcrux, hpke-rs-rust-crypto]
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: ${{ matrix.crate }}

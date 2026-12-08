@@ -17,7 +17,6 @@ on:
       - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/ecdsa.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -110,11 +109,3 @@ jobs:
       # disable lto for fuzzing due to https://github.com/rust-fuzz/cargo-fuzz/issues/384
       - name: 🏃🏻‍♀️ Fuzz ${{ matrix.target }}
         run: CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=${{ env.FUZZ_TIME }}
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-ecdsa

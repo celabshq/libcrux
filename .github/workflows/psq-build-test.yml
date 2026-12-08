@@ -94,16 +94,9 @@ jobs:
           cargo clean
           cargo test --all-features --verbose --release
 
-  msrv:
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-psq
-
   psq-build-test-status:
     if: ${{ always() }}
-    needs: [build, msrv]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

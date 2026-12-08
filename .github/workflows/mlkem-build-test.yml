@@ -189,23 +189,9 @@ jobs:
           rustc --print=cfg
           cargo build --verbose
 
-  # libcrux-sha3 has no build & test workflow of its own: its tests run in
-  # the `build` job above, so its MSRV is checked here as well.
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [libcrux-ml-kem, libcrux-sha3]
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: ${{ matrix.crate }}
-
   mlkem-build-test-status:
     if: ${{ always() }}
-    needs: [build, msrv]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

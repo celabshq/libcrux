@@ -20,7 +20,6 @@ on:
       - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/nist-kdf.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -64,11 +63,3 @@ jobs:
 
       - name: 🏃🏻‍♀️ Test Release
         run: cargo test --verbose --release
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-nist-kdf

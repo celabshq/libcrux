@@ -6,6 +6,10 @@ on:
     branches: ["main", "dev"]
   pull_request:
     branches: ["main", "dev"]
+  # Nightly, to catch MSRV breakage from new releases of third-party
+  # dependencies (there is no committed Cargo.lock).
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -31,9 +35,51 @@ jobs:
       - name: 🧹 Cargo fmt
         run: cargo fmt --all -- --check
 
+  # Checks every published crate with the `rust-version` it declares, with
+  # default features and with `--no-default-features`. Only the library
+  # targets are checked, so dev-dependencies don't affect the MSRV.
+  msrv:
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install cargo-hack
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
+
+      # Prefer dependency versions compatible with the workspace members'
+      # `rust-version`, like `cargo update` does for users on an old
+      # toolchain.
+      - name: Generate MSRV-aware lockfile
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo generate-lockfile
+
+      # cargo-hack installs each declared `rust-version` with rustup.
+      - name: Check with default features
+        run: cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going
+
+      # The `staticlib` and `cdylib` crate types of `libcrux` need `std` for a
+      # panic handler, so without default features it is checked as an rlib.
+      - name: Check with --no-default-features
+        run: |
+          cargo hack check --rust-version --workspace --ignore-private --no-dev-deps --lib --keep-going \
+            --no-default-features --exclude libcrux
+          msrv=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "libcrux") | .rust_version')
+          cargo "+$msrv" rustc -p libcrux --lib --profile check --crate-type rlib --no-default-features
+
   fmt-status:
     if: ${{ always() }}
-    needs: [fmt]
+    needs: [fmt, msrv]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

@@ -9,7 +9,6 @@ on:
       - "crates/utils/secrets/**"
       - "Cargo.toml"
       - ".github/workflows/p384.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -77,11 +76,3 @@ jobs:
 
       - name: 🔨 Build fuzz targets
         run: CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz build
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-p384

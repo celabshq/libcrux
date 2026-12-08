@@ -134,18 +134,9 @@ jobs:
           rustc --print=cfg
           cargo check --lib --no-default-features --verbose --target thumbv6m-none-eabi
   
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-ecdh
-
   ecdh-build-test-status:
     if: ${{ always() }}
-    needs: [build, build-no_std, msrv]
+    needs: [build, build-no_std]
     runs-on: ubuntu-latest
     steps:
       - name: Successful

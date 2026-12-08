@@ -17,7 +17,6 @@ on:
       - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/hkdf.yml"
-      - ".github/workflows/msrv.yml"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -60,11 +59,3 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: |
           cargo test --verbose
-
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-hkdf

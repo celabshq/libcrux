@@ -111,17 +111,9 @@ jobs:
           cargo clean
           LIBCRUX_DISABLE_SIMD128=1 LIBCRUX_DISABLE_SIMD256=1 cargo test --verbose --release
 
-  msrv:
-    if: ${{ github.event_name != 'merge_group' }}
-    permissions:
-      contents: read
-    uses: $/.github/workflows/msrv.yml
-    with:
-      crate: libcrux-kem
-
   kem-build-test-status:
     if: ${{ always() }}
-    needs: [build, msrv]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - name: Successful
