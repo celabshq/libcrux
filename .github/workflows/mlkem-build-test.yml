@@ -237,9 +237,45 @@ jobs:
 
       - name: 🏃🏻‍♀️ KeyGen
         run: CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz run keygen -- -runs=1000000
+
+      - name: 🏃🏻‍♀️ Incremental
+        run: |
+          for target in $(cargo +nightly fuzz list | grep '^incremental_'); do
+            CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz run "$target" -- -runs=100000
+          done
+
+  # Build all fuzz targets and run each of them briefly, so that they keep
+  # building and their checks keep matching the implementation. The longer runs
+  # in `fuzz` do not run on pull requests.
+  fuzz-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: libcrux-ml-kem
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🛠️ Setup Rust Nightly
+        run: |
+          rustup toolchain install nightly
+          cargo install cargo-fuzz --locked
+
+      - name: 🔨 Build fuzz targets
+        run: CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz build
+
+      - name: 🏃🏻‍♀️ Run fuzz targets
+        run: |
+          for target in $(cargo +nightly fuzz list); do
+            CARGO_PROFILE_RELEASE_LTO=false cargo +nightly fuzz run "$target" -- -runs=10000
+          done
+
   mlkem-fuzz-status:
     if: ${{ always() }}
-    needs: [fuzz]
+    needs: [fuzz, fuzz-check]
     runs-on: ubuntu-latest
     steps:
       - name: Successful
