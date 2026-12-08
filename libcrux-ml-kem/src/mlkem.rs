@@ -121,8 +121,9 @@ macro_rules! impl_incr_key_size {
             ///
             /// The second part of the public key is passed in as byte slice.
             /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-            /// short, [`Error::InvalidState`] if `state` was created for a
-            /// different parameter set.
+            /// short, [`Error::InvalidPublicKey`] if one of its coefficients is not
+            /// less than q, and [`Error::InvalidState`] if `state` was created
+            /// for a different parameter set.
             pub fn encapsulate2(state: &dyn State, public_key_part: &[u8]) -> Result<Ciphertext2, Error> {
                 multiplexing::alloc::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(
                     state,
@@ -436,14 +437,20 @@ macro_rules! impl_incr_key_size {
 
         /// Encapsulate the second part of the ciphertext.
         ///
-        /// The second part of the public key is passed in as byte slice.
-        /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-        /// short.
-        pub fn encapsulate2(state: &[u8; encaps_state_len()], public_key_part: &[u8; pk2_len()]) -> Ciphertext2 {
+        /// [`Error::InvalidState`] is returned if one of the coefficients of `state`
+        /// is outside the range [`encapsulate1`] writes.
+        /// [`Error::InvalidPublicKey`] is returned if a coefficient of
+        /// `public_key_part` is not less than q.
+        pub fn encapsulate2(state: &[u8; encaps_state_len()], public_key_part: &[u8; pk2_len()]) -> Result<Ciphertext2, Error> {
             multiplexing::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, {encaps_state_len()}>(state, public_key_part)
         }
 
         /// Decapsulate incremental ciphertexts.
+        ///
+        /// [`Error::InvalidInputLength`] is returned if `private_key` is too short,
+        /// [`Error::InvalidPublicKey`] if a coefficient of its `pk2` is not less than q,
+        /// and [`Error::InvalidKeyPair`] if a coefficient of its secret key or matrix is
+        /// outside the range key generation writes.
         pub fn decapsulate_incremental_key(
             private_key: &[u8],
             ciphertext1: &Ciphertext1,
@@ -712,7 +719,7 @@ macro_rules! impl_incr_platform {
         >(
             state: &[u8; STATE_LEN],
             public_key_part: &PublicKey2<PK2_LEN>,
-        ) -> Ciphertext2<C2_SIZE> {
+        ) -> Result<Ciphertext2<C2_SIZE>, Error> {
             super::encapsulate2_serialized::<
                 K,
                 PK2_LEN,

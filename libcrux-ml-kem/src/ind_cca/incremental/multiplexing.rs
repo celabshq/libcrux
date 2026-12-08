@@ -535,10 +535,9 @@ pub(crate) fn encapsulate2<
 >(
     state: &[u8; STATE_LEN],
     public_key_part: &[u8; PK2_LEN],
-) -> Ciphertext2<C2_SIZE> {
+) -> Result<Ciphertext2<C2_SIZE>, Error> {
+    let pk2 = PublicKey2::try_from(&public_key_part[..])?;
     if libcrux_platform::simd256_support() {
-        let pk2 = PublicKey2::from(public_key_part);
-
         // This is only unsafe on avx2 platforms
         #[allow(unsafe_code, unused_unsafe)]
         unsafe {
@@ -551,12 +550,10 @@ pub(crate) fn encapsulate2<
             >(state, &pk2)
         }
     } else if libcrux_platform::simd128_support() {
-        let pk2 = PublicKey2::from(public_key_part);
         encapsulate2_serialized_neon::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, STATE_LEN>(
             state, &pk2,
         )
     } else {
-        let pk2 = PublicKey2::from(public_key_part);
         portable::encapsulate2_serialized::<
             K,
             PK2_LEN,

@@ -209,7 +209,7 @@ pub fn encapsulation(c: &mut Criterion) {
                             )
                             .unwrap();
 
-                            let _ct2 = encapsulate2(&encaps_state, keypair.pk2());
+                            let _ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
                         },
                         BatchSize::SmallInput,
                     )
@@ -237,7 +237,7 @@ pub fn encapsulation(c: &mut Criterion) {
                         )
                         .unwrap();
 
-                        let _ct2 = encapsulate2(&encaps_state, keypair.pk2());
+                        let _ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
                     },
                     BatchSize::SmallInput,
                 )
@@ -327,7 +327,7 @@ pub fn decapsulation(c: &mut Criterion) {
                         )
                         .unwrap();
 
-                        let ct2 = encapsulate2(&encaps_state, keypair.pk2());
+                        let ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
 
                         (ct1, ct2, keypair)
                     },

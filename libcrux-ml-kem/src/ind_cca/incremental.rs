@@ -381,13 +381,16 @@ pub(crate) fn encapsulate2_serialized<
 >(
     state: &[u8; STATE_LEN],
     public_key_part: &PublicKey2<PK2_LEN>,
-) -> Ciphertext2<C2_SIZE> {
-    let state = EncapsState::from_bytes(state);
+) -> Result<Ciphertext2<C2_SIZE>, Error> {
+    let state = EncapsState::try_from_bytes(state)?;
 
-    encapsulate2::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, Vector>(
-        &state,
-        public_key_part,
-    )
+    Ok(encapsulate2::<
+        K,
+        PK2_LEN,
+        C2_SIZE,
+        VECTOR_V_COMPRESSION_FACTOR,
+        Vector,
+    >(&state, public_key_part))
 }
 
 #[inline(always)]
