@@ -8,7 +8,7 @@
  * Eurydice: aaa9fa657fb6f09802edb890252040d94cd93982
  * Karamel: 8c19d41458ce5cbfea029ebc03334ba96d149039
  * F*: 7b347386330d0e5a331a220535b6f15288903234
- * Libcrux: 990822af29d445682601137a41cf39507f41997d
+ * Libcrux: dirty
  */
 
 
@@ -630,7 +630,9 @@ libcrux_ml_dsa_simd_portable_arithmetic_decompose_element(int32_t gamma2, int32_
     case 95232:
       {
         int32_t result = (ceil_of_r_by_128 * 11275 + (int32_t)((uint32_t)1 << 23U)) >> 24U;
-        int32_t result_0 = (result ^ (43 - result) >> 31U) & result;
+        int32_t uu____0 = result;
+        int32_t
+        result_0 = (uu____0 ^ core_hint_black_box((43 - result) >> 31U, int32_t, int32_t)) & result;
         r1 = result_0;
         break;
       }
