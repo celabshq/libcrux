@@ -72,7 +72,7 @@ macro_rules! impl_incr_key_size {
             SHARED_SECRET_SIZE
         }
 
-        /// Functions in this module require an allocator to use [`Box`].
+        /// Functions in this module require an allocator to use [`Box`](::alloc::boxed::Box).
         ///
         /// Instead of serializing keys and state, the functions in this module return
         /// the platform dependent keys and state types for immediate use.

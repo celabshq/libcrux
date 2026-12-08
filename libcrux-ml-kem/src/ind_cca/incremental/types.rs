@@ -137,7 +137,7 @@ impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpa
     }
 }
 
-/// The incremental public key that allows generating [`Ciphertext1`].
+/// The incremental public key that allows generating `Ciphertext1`.
 ///
 /// # Key validation
 ///
@@ -191,7 +191,7 @@ impl From<&[u8; 64]> for PublicKey1 {
     }
 }
 
-/// The incremental public key that allows generating [`Ciphertext2`].
+/// The incremental public key that allows generating `Ciphertext2`.
 ///
 /// This public key is serialized to safe bytes on the wire.
 ///
