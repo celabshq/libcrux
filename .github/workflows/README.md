@@ -26,7 +26,12 @@ There are no path filters for Rust code: every pull request runs all of
 Only the `test` jobs cache their build (`Swatinem/rust-cache`, saved on `main`
 only). The cache only holds third-party dependencies, so it is worth it only for
 long jobs; everywhere else it would mostly take up space in the repository's
-10 GB of cache storage, which the Nix stores of the hax jobs already fill.
+10 GB of cache storage.
+
+The hax and ProVerif workflows install hax with `.github/actions/hax`, a copy of
+`hacspec/hax-actions` that caches the Nix store as one entry per hax and F*
+version, saved on `main` only. The original saves one cache entry per Nix store
+path on every ref, which filled the cache storage and evicted everything else.
 
 macOS runners are scarce: GitHub runs at most 5 macOS jobs at a time for the
 whole organization, while there are plenty of Linux runners. The only
