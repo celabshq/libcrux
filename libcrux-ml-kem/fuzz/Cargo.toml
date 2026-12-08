@@ -7,6 +7,11 @@ edition = "2021"
 [package.metadata]
 cargo-fuzz = true
 
+# Keep this out of the workspace. The fuzz targets enable the `incremental` and
+# `alloc` features of libcrux-ml-kem, and as a workspace member, feature
+# unification would enable them in every workspace build.
+[workspace]
+
 [dependencies]
 libfuzzer-sys = "0.4"
 libcrux-sha3 = { path = "../../crates/algorithms/sha3" }
