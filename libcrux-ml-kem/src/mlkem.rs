@@ -10,8 +10,8 @@ macro_rules! impl_incr_key_size {
     () => {
         use crate::ind_cca::incremental::multiplexing;
 
-        use self::incremental::types::{self, Error};
-        pub use self::incremental::types::{PublicKey1, PublicKey2};
+        use self::incremental::types;
+        pub use self::incremental::types::{Error, PublicKey1, PublicKey2};
 
         use super::*;
         use ind_cca::incremental;
