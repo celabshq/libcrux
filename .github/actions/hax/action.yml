@@ -1,0 +1,95 @@
+name: hax
+description: Install hax and F*, with the Nix store cached across runs
+
+# Vendored from https://github.com/hacspec/hax-actions (1f01b89), which caches
+# with magic-nix-cache: one cache entry per Nix store path, saved on every ref.
+# That filled the repository's 10 GB of cache storage and evicted all other
+# caches. This caches the Nix store as a single entry per hax and F* version
+# instead, saved on `main` only (pushes and scheduled runs), which pull requests
+# restore.
+#
+# The whole Nix store is saved at the end of the job, after garbage collection,
+# so anything a job installs with `nix profile install` after this action is
+# cached as well (the first job on `main` to save a key wins).
+
+inputs:
+  hax_reference:
+    description: Git reference of hax to install
+    required: true
+    default: main
+  hax_repository:
+    description: Flake reference of the hax repository
+    required: true
+    default: github:hacspec/hax
+  fstar:
+    description: Release of F* to install (none if empty)
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+
+    # Falls back to the cache of an older version (key prefix), so that only
+    # what changed is built.
+    - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: hax-${{ runner.os }}-${{ runner.arch }}-${{ inputs.hax_repository }}-${{ inputs.hax_reference }}-fstar-${{ inputs.fstar }}
+        restore-prefixes-first-match: hax-${{ runner.os }}-${{ runner.arch }}-
+        save: ${{ github.ref == 'refs/heads/main' }}
+        # Collect all garbage before saving: only what is installed in the
+        # profile (and its runtime dependencies) is kept, not the build
+        # dependencies.
+        gc-max-store-size: 0
+
+    - name: Try to install prebuilt F* binary
+      if: inputs.fstar != ''
+      id: binary-install
+      shell: bash
+      env:
+        VERSION: ${{ inputs.fstar }}
+      run: |
+        OS_NAME=$(uname -s)
+        ARCH=$(uname -m)
+
+        # Map OS and Architecture to the URL format
+        if [ "$OS_NAME" = "Darwin" ]; then
+          PLATFORM="Darwin-arm64"
+        elif [ "$OS_NAME" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+          PLATFORM="Linux-x86_64"
+        else
+          echo "Unsupported platform for binary; falling back to Nix."
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        URL="https://github.com/FStarLang/FStar/releases/download/$VERSION/fstar-$VERSION-$PLATFORM.tar.gz"
+
+        # Check if the URL exists using a HEAD request
+        if curl --output /dev/null --silent --head --fail "$URL"; then
+          echo "Downloading $URL..."
+          curl -L "$URL" -o "$RUNNER_TEMP/fstar.tar.gz"
+          mkdir -p "$HOME/.fstar"
+          tar -xzf "$RUNNER_TEMP/fstar.tar.gz" -C "$HOME/.fstar" --strip-components=2
+
+          # Add the bin directory to the GitHub PATH
+          echo "$HOME/.fstar/bin" >> "$GITHUB_PATH"
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "Prebuilt binary not found at $URL; falling back to Nix."
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Install F*
+      if: inputs.fstar != '' && steps.binary-install.outputs.installed == 'false'
+      shell: bash
+      run: nix profile install "$FLAKE"
+      env:
+        FLAKE: github:fstarlang/fstar/${{ inputs.fstar }}
+
+    - name: Install hax
+      shell: bash
+      run: nix profile install "$FLAKE#hax"
+      env:
+        FLAKE: ${{ inputs.hax_repository }}/${{ inputs.hax_reference }}

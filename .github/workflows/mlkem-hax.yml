@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: hacspec/hax-actions@main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
           fstar: ${{ env.FSTAR_REV }}
@@ -56,7 +56,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: hacspec/hax-actions@main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
           fstar: ${{ env.FSTAR_REV }}
@@ -72,7 +72,7 @@ jobs:
         working-directory: libcrux-ml-kem
         run: ./hax.py prove --admit
         
-  # XXX: Is the caching performed by hacspec/hax-actions enough to get CI minutes down for paid runners?
+  # XXX: Is the caching performed by .github/actions/hax enough to get CI minutes down for paid runners?
   # prove:
   #   runs-on: #TODO
   #   if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -80,7 +80,7 @@ jobs:
   #     - extract
   #   steps:
   #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-  #     - uses: hacspec/hax-actions@main
+  #     - uses: $/.github/actions/hax
   #       with:
   #         hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
   #         fstar: ${{ env.FSTAR_REV }}
