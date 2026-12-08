@@ -1,0 +1,120 @@
+name: Feature Checks
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  # Weekly, to catch breakage from new releases of third-party dependencies
+  # (there is no committed Cargo.lock).
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: feature checks (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-hack
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: cargo-hack
+
+      # `--no-dev-deps` keeps dev-dependencies from enabling features that
+      # would otherwise hide missing feature dependencies.
+      # aarch64 only checks the crates with architecture-specific features.
+      - name: 🔨 Check feature combinations
+        run: |
+          failed=()
+          check() {
+            local crate=$1
+            shift
+            cargo hack check -p "$crate" --no-dev-deps --keep-going "$@" || failed+=("$crate")
+          }
+          powerset=(--feature-powerset --depth 2)
+
+          # `simd256` only builds on x86_64, `simd128` only on aarch64.
+          case "$RUNNER_ARCH" in
+            X64) no_simd=simd128 ;;
+            ARM64) no_simd=simd256 ;;
+          esac
+
+          for crate in libcrux-aes libcrux-intrinsics libcrux-ml-dsa libcrux-sha3; do
+            check "$crate" "${powerset[@]}" --exclude-features "$no_simd"
+          done
+          # Known issue: `check-secret-independence` doesn't build with any
+          # parameter set.
+          check libcrux-ml-kem "${powerset[@]}" --exclude-features "$no_simd" \
+            --mutually-exclusive-features check-secret-independence,mlkem512 \
+            --mutually-exclusive-features check-secret-independence,mlkem768 \
+            --mutually-exclusive-features check-secret-independence,mlkem1024
+
+          if [ "$RUNNER_ARCH" = X64 ]; then
+            for crate in \
+              hpke-rs-crypto \
+              hpke-rs-rust-crypto \
+              libcrux-blake2 \
+              libcrux-chacha20poly1305 \
+              libcrux-curve25519 \
+              libcrux-digest \
+              libcrux-ecdh \
+              libcrux-ecdsa \
+              libcrux-ed25519 \
+              libcrux-hacl-rs \
+              libcrux-hkdf \
+              libcrux-hmac \
+              libcrux-hmac-drbg \
+              libcrux-kem \
+              libcrux-kmac \
+              libcrux-macros \
+              libcrux-nist-kdf \
+              libcrux-p256 \
+              libcrux-p384 \
+              libcrux-platform \
+              libcrux-poly1305 \
+              libcrux-psq \
+              libcrux-rsa \
+              libcrux-secrets \
+              libcrux-sha2 \
+              libcrux-traits
+            do
+              check "$crate" "${powerset[@]}"
+            done
+
+            for crate in hpke-rs hpke-rs-libcrux; do
+              check "$crate" "${powerset[@]}" \
+                --mutually-exclusive-features draft-connolly-cfrg-hpke-mlkem,draft-ietf-hpke-pq
+            done
+            # Known issue: `libcrux-aes` does not support `check-secret-independence`.
+            check libcrux-aead "${powerset[@]}" \
+              --mutually-exclusive-features check-secret-independence,aesgcm128 \
+              --mutually-exclusive-features check-secret-independence,aesgcm256
+            # Too many features for a powerset; the crate is also not buildable
+            # without `std` (staticlib/cdylib crate types).
+            check libcrux --each-feature --features std
+          fi
+
+          if [ ${#failed[@]} -ne 0 ]; then
+            echo "::error::Feature checks failed for: ${failed[*]}"
+            exit 1
+          fi
