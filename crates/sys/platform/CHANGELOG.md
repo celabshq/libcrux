@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): Declare MSRV (`rust-version`)
+- [#1697](https://github.com/celabshq/libcrux/pull/1697): Declare MSRV (`rust-version`)
   1.88. Wrap `cpuid` calls in x86 feature detection in `unsafe`, so the crate builds with
   compilers older than Rust 1.94.
 
