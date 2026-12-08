@@ -21,10 +21,12 @@ name: C extraction
 #   those changes yet. `docker-c-build-test.yml` covers that case by calling
 #   this workflow with the freshly built image and `force-extract: true`.
 #
-# Building and testing runs on Linux (clang), macOS and Windows, using
-# `ctest` in each output directory.
+# Building and testing runs on x86_64 and aarch64 Linux (clang) and Windows,
+# using `ctest` in each output directory. macOS runners are scarce, so `c.yml`
+# builds all extractions on macOS in a single job instead.
 #
-# To add an extraction, add a case there.
+# To add an extraction, add a case there, and its outputs to the `macos` job
+# in `c.yml`.
 # Checkouts in jobs that run repository code don't keep the GITHUB_TOKEN in
 # `.git/config` (`persist-credentials: false`).
 
@@ -47,6 +49,13 @@ on:
         description: "Extract even when .docker/c/ changed"
         type: boolean
         default: false
+    outputs:
+      ran:
+        description: >-
+          "true" if the extraction was checked, unset if it was skipped. When
+          this workflow is called with a matrix, the output is that of the last
+          call that set it, so it is "true" if any of the extractions ran.
+        value: ${{ jobs.setup.outputs.ran }}
 
 # None of the jobs need to write to the repository. The extract job also
 # gets `packages: read` to pull the CI image.
@@ -62,6 +71,7 @@ jobs:
       pull-requests: read
     outputs:
       run: ${{ steps.decide.outputs.run }}
+      ran: ${{ steps.decide.outputs.ran }}
       extract: ${{ steps.decide.outputs.extract }}
       image: ${{ inputs.image || format('ghcr.io/{0}-c:latest', github.repository) }}
       working-directory: ${{ steps.resolve.outputs.working-directory }}
@@ -188,6 +198,8 @@ jobs:
           {
             echo "run=$run"
             echo "extract=$extract"
+            # Left unset when skipped, see the `ran` output of the workflow.
+            if [[ "$run" == "true" ]]; then echo "ran=true"; fi
           } >> "$GITHUB_OUTPUT"
 
   extract:
@@ -278,8 +290,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - macos-latest
           - ubuntu-latest
+          - ubuntu-24.04-arm
           - windows-latest
         output: ${{ fromJSON(needs.setup.outputs.outputs) }}
     runs-on: ${{ matrix.os }}
@@ -306,7 +318,7 @@ jobs:
           tar -xf .extraction/extraction.tar "$OUT"
 
       - name: Set CC and CXX to Clang on Ubuntu
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           echo "CC=clang" >> $GITHUB_ENV
           echo "CXX=clang++" >> $GITHUB_ENV

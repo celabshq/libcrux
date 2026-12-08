@@ -151,7 +151,8 @@ treated the same:
   `docker-c-build-test.yml` re-extracts and checks everything with the newly
   built image instead.
 
-Building and testing runs on Linux (clang), macOS and Windows with
+Building and testing runs on x86_64 and aarch64 Linux (clang), macOS and
+Windows with
 `cmake -B build -DCMAKE_BUILD_TYPE=Debug`, `cmake --build build --config Debug`
 and `ctest --test-dir build -C Debug --output-on-failure` in each output
 directory. Every `CMakeLists.txt` registers its tests with `ctest`, running

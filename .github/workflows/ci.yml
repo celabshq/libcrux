@@ -421,11 +421,15 @@ jobs:
           cross test -p libcrux-aes --target "$TARGET"
           cross test -p libcrux-aes --target "$TARGET" --release
 
-  # AddressSanitizer needs nightly. macOS only, because it reports false
-  # positives on Linux.
+  # AddressSanitizer needs nightly.
   sanitizers:
     if: ${{ github.event_name != 'merge_group' }}
-    runs-on: macos-latest
+    name: sanitizers (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     env:
       RUSTFLAGS: -Zsanitizer=address
       RUSTDOCFLAGS: -Zsanitizer=address
@@ -438,10 +442,12 @@ jobs:
         run: rustup toolchain install nightly --profile minimal
 
       # The PSQ nonce control interoperability tests build test binaries
-      # internally, which doesn't work under ASan.
+      # internally, which doesn't work under ASan. The explicit `--target`
+      # keeps the sanitizer out of build scripts and proc macros.
       - name: 🏃🏻 ASan
         run: |
-          cargo +nightly test --release --target aarch64-apple-darwin \
+          host=$(rustc +nightly -vV | sed -n 's/^host: //p')
+          cargo +nightly test --release --target "$host" \
             -p libcrux-aead \
             -p libcrux-aes \
             -p libcrux-ecdh \
@@ -504,14 +510,15 @@ jobs:
           fi
 
   # Benchmarks are built and each one is run once, so they don't break.
-  # Performance is tracked by the *-bench workflows.
+  # Performance is tracked by the *-bench workflows. aarch64 Linux instead of
+  # macOS for the NEON code, as macOS runners are scarce.
   benchmarks:
     if: ${{ github.event_name != 'merge_group' }}
     name: benchmarks (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, macos-latest]
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -526,8 +533,8 @@ jobs:
           cargo bench -p libcrux-p384 --all-features -- --test
           cargo bench --workspace --exclude benchmarks --exclude ctgrind-test --no-run
 
-  # Short fuzzing runs on pull requests, longer ones on Linux and macOS in the
-  # nightly run. Every target listed by `cargo fuzz list` is run.
+  # Short fuzzing runs on pull requests, longer ones on x86_64 and aarch64
+  # Linux in the nightly run. Every target listed by `cargo fuzz list` is run.
   fuzz:
     if: ${{ github.event_name != 'merge_group' }}
     name: fuzz (${{ matrix.dir }}, ${{ matrix.runner }})
@@ -542,7 +549,7 @@ jobs:
           - crates/protocols/hpke
           - libcrux-ml-kem
           - libcrux-psq
-        runner: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        runner: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest", "ubuntu-24.04-arm"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
