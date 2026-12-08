@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+libcrux-sha3 = { path = "../../crates/algorithms/sha3" }
 
 [dependencies.libcrux-ml-kem]
 path = ".."

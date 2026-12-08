@@ -118,11 +118,23 @@ macro_rules! incremental_tests {
                     && i16s_in_range(&state[E2], -ETA2, ETA2)
             }
 
+            /// `H(ek)` for the public key `ek = pk2 || seed` in the serialized `key`.
+            fn pk_hash(key: &[u8]) -> [u8; 32] {
+                libcrux_sha3::sha256(&[&key[64..SK], &key[..32]].concat())
+            }
+
+            /// Set the public key hash in `key` to match its public key.
+            fn rehash(key: &mut [u8]) {
+                let hash = pk_hash(key);
+                key[32..64].copy_from_slice(&hash);
+            }
+
             /// Whether `decapsulate_incremental_key` should accept `key`.
             fn key_is_valid(key: &[u8]) -> bool {
                 decode_12(&key[64..SK]).iter().all(|&c| c < Q as u16)
                     && i16s_in_range(&key[SK..SK + 512 * K], -BOUND, BOUND)
                     && i16s_in_range(&key[MATRIX..], 0, BOUND)
+                    && key[32..64] == pk_hash(key)
             }
 
             #[test]
@@ -238,8 +250,64 @@ macro_rules! incremental_tests {
                 ] {
                     let mut bad = key.to_vec();
                     set_12(&mut bad[64..SK], i, value);
+                    rehash(&mut bad);
                     let result = decapsulate_incremental_key(&bad, &ct1, &ct2);
                     assert_eq!(result.err(), expected, "pk2 {i}: {value}");
+                }
+            }
+
+            /// A key pair is accepted iff the hash in `pk1` is the hash of the public key
+            /// `pk2 || seed` (FIPS 203, 7.3).
+            #[test]
+            fn key_pair_hash_is_checked() {
+                let (key_pair, _, ss, ct1, ct2) = honest(4);
+                let key = key_pair.as_ref();
+                // Bytes of the seed, the hash and pk2.
+                for i in [0, 31, 32, 63, 64, SK - 1] {
+                    let mut bad = key.to_vec();
+                    bad[i] ^= 1;
+                    // A flipped bit in pk2 may also take a coefficient to q or above.
+                    let canonical = decode_12(&bad[64..SK]).iter().all(|&c| c < Q as u16);
+                    let expected = if canonical {
+                        Error::InvalidKeyPair
+                    } else {
+                        Error::InvalidPublicKey
+                    };
+                    assert!(!key_is_valid(&bad), "{i}");
+                    let result = decapsulate_incremental_key(&bad, &ct1, &ct2);
+                    assert_eq!(result.err(), Some(expected), "{i}");
+
+                    // With a matching hash, the seed and pk2 changes are accepted again.
+                    if !(32..64).contains(&i) {
+                        rehash(&mut bad);
+                        assert_eq!(key_is_valid(&bad), canonical, "{i}");
+                        let result = decapsulate_incremental_key(&bad, &ct1, &ct2);
+                        assert_eq!(result.is_ok(), canonical, "{i}");
+                    }
+                }
+                assert_eq!(decapsulate_incremental_key(key, &ct1, &ct2).unwrap(), ss);
+            }
+
+            /// The compressed key has the layout of an ML-KEM private key, so it can be
+            /// validated with `validate_private_key_only`, as the documentation of
+            /// `decapsulate_compressed_key` says.
+            #[test]
+            fn compressed_key_validates_as_private_key() {
+                use libcrux_ml_kem::{$name::portable::validate_private_key_only, MlKemPrivateKey};
+
+                let key_pair = KeyPairCompressedBytes::from_seed([11; 64]);
+                let sk = *key_pair.sk();
+                assert!(validate_private_key_only(&MlKemPrivateKey::from(sk)));
+
+                // A changed bit in the public key or in its hash.
+                let hash = 768 * K + 32;
+                for i in [384 * K, hash - 1, hash, hash + 31] {
+                    let mut bad = sk;
+                    bad[i] ^= 1;
+                    assert!(
+                        !validate_private_key_only(&MlKemPrivateKey::from(bad)),
+                        "{i}"
+                    );
                 }
             }
 
@@ -327,13 +395,18 @@ macro_rules! incremental_tests {
                 let pk1 = key_pair.pk1();
                 let mut state = [0u8; STATE_LEN];
                 let mut ss = [0u8; 32];
+                let output = Some(Error::InvalidOutputLength);
+                let input = Some(Error::InvalidInputLength);
                 for n in [0, 1, STATE_LEN - 1] {
-                    assert!(encapsulate1(pk1, [6; 32], &mut state[..n], &mut ss).is_err());
+                    let result = encapsulate1(pk1, [6; 32], &mut state[..n], &mut ss);
+                    assert_eq!(result.err(), output, "state {n}");
                 }
                 for n in [0, 31] {
-                    assert!(encapsulate1(pk1, [6; 32], &mut state, &mut ss[..n]).is_err());
+                    let result = encapsulate1(pk1, [6; 32], &mut state, &mut ss[..n]);
+                    assert_eq!(result.err(), output, "ss {n}");
                 }
-                assert!(encapsulate1(&pk1[..63], [6; 32], &mut state, &mut ss).is_err());
+                let result = encapsulate1(&pk1[..63], [6; 32], &mut state, &mut ss);
+                assert_eq!(result.err(), input);
                 // Longer buffers are fine.
                 let mut long_state = vec![0u8; STATE_LEN + 7];
                 let mut long_ss = [0u8; 40];
@@ -341,16 +414,16 @@ macro_rules! incremental_tests {
 
                 let mut out = vec![0u8; KEY_PAIR_LEN];
                 for n in [0, 1, KEY_PAIR_LEN - 1] {
-                    assert!(generate_key_pair([5; 64], &mut out[..n]).is_err());
+                    let result = generate_key_pair([5; 64], &mut out[..n]);
+                    assert_eq!(result.err(), output, "key pair {n}");
                 }
                 assert!(generate_key_pair([5; 64], &mut out).is_ok());
                 assert_eq!(&out[..], key_pair.as_ref());
 
                 let (ct1, ct2) = ciphertexts(0);
                 for n in [0, 1, KEY_PAIR_LEN - 1] {
-                    assert!(
-                        decapsulate_incremental_key(&key_pair.as_ref()[..n], &ct1, &ct2).is_err()
-                    );
+                    let result = decapsulate_incremental_key(&key_pair.as_ref()[..n], &ct1, &ct2);
+                    assert_eq!(result.err(), input, "decapsulate {n}");
                 }
             }
 

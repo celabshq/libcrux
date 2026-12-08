@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   computed a wrong ciphertext for a serialized state with coefficients outside the range
   the crate writes. Deserialization now rejects coefficients outside that range, returning
   an Error.
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): Incremental API:
+  `decapsulate_incremental_key` did not perform the hash check of FIPS 203, 7.3 on the
+  serialized key pair. It now returns `Error::InvalidKeyPair` if the public key hash does
+  not match the public key.
 
 ## [0.0.12] (2026-11-19)
 

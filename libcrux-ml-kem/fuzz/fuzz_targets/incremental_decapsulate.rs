@@ -1,8 +1,9 @@
 #![no_main]
 //! Decapsulation with an arbitrary serialized key pair (of any length) and arbitrary
 //! ciphertexts. It must not panic, and must accept exactly the key pairs that are long enough
-//! and whose coefficients are in the range key generation writes. Key pairs are sometimes forced
-//! into range, as arbitrary bytes almost never are.
+//! whose coefficients are in the range key generation writes, and whose public key hash matches
+//! their public key. Key pairs are sometimes forced into range and given a matching hash, as
+//! arbitrary bytes almost never are.
 
 mod common;
 
@@ -35,10 +36,15 @@ macro_rules! run {
                     FIELD_ELEMENT_BOUND,
                 );
                 force_i16s_into(&mut key[matrix.clone()], 0, FIELD_ELEMENT_BOUND);
+                if $input.byte() & 1 != 0 {
+                    let hash = pk_hash(&key[pk2.clone()], &key[..32]);
+                    key[32..64].copy_from_slice(&hash);
+                }
             }
-            below_q(&key[pk2])
+            below_q(&key[pk2.clone()])
                 && i16s_in_range(&key[sk], -FIELD_ELEMENT_BOUND, FIELD_ELEMENT_BOUND)
                 && i16s_in_range(&key[matrix], 0, FIELD_ELEMENT_BOUND)
+                && key[32..64] == pk_hash(&key[pk2], &key[..32])
         } else {
             false
         };

@@ -50,6 +50,11 @@ pub const FIELD_ELEMENT_BOUND: i16 = 3328;
 /// The bound on `error2` coefficients (𝜂₂).
 pub const ETA2: i16 = 2;
 
+/// `H(ek)` for the public key `ek = pk2 || seed`.
+pub fn pk_hash(pk2: &[u8], seed: &[u8]) -> [u8; 32] {
+    libcrux_sha3::sha256(&[pk2, seed].concat())
+}
+
 /// Reference check: every little-endian `i16` in `bytes` lies in `[min, max]`.
 pub fn i16s_in_range(bytes: &[u8], min: i16, max: i16) -> bool {
     bytes
