@@ -61,9 +61,8 @@ pub(super) fn public_key<const PK_LEN: usize>(seed: &[u8], pk2: &[u8]) -> [u8; P
 
 /// Whether every little-endian `i16` in `bytes` lies in `[min, max]`.
 ///
-/// The coefficients checked here are secret, so this runs in constant time:
-/// it looks at every coefficient and does not branch on them. Only the result
-/// depends on them, and it is `true` for anything this crate serialized.
+/// We hope for constant-time codegen here, since the coefficients
+/// checked with this are secret.
 #[inline(always)]
 fn i16s_in_range(bytes: &[u8], min: i16, max: i16) -> bool {
     let mut out_of_range = 0u32;
@@ -330,8 +329,8 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
             return Err(Error::InvalidInputLength);
         }
 
-        // Check both before failing, so that the time taken does not depend on
-        // which of them is out of range.
+        // Check both before failing, so that the code does not branch on which
+        // of them is out of range.
         let r_len = vec_len_bytes::<K, Vector>();
         let e2_len = PolynomialRingElement::<Vector>::num_bytes();
         let r_valid = i16s_in_range(&bytes[..r_len], -FIELD_ELEMENT_BOUND, FIELD_ELEMENT_BOUND);
@@ -587,8 +586,8 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
         let pk2 = PublicKey2::try_from(&key[offset..])?;
         offset += PublicKey2::<PK2_LEN>::len();
 
-        // Check both before failing, so that the time taken does not depend on
-        // which of them is out of range.
+        // Check both before failing, so that the code does not branch on which
+        // of them is out of range.
         let vec_len = vec_len_bytes::<K, Vector>();
         let sk_bytes = &key[offset..offset + vec_len];
         let matrix_offset = offset + vec_len + 32;
