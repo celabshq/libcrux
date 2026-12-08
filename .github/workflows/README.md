@@ -21,8 +21,12 @@ are tested by their own job), the feature-check script, and the lists of
 crates for the sanitizers, cross builds and fuzzing.
 
 There are no path filters for Rust code: every pull request runs all of
-`ci.yml`, which doesn't depend on hand-maintained dependency lists. Caching
-(`Swatinem/rust-cache`, saved on `main` only) keeps this fast.
+`ci.yml`, which doesn't depend on hand-maintained dependency lists.
+
+Only the `test` jobs cache their build (`Swatinem/rust-cache`, saved on `main`
+only). The cache only holds third-party dependencies, so it is worth it only for
+long jobs; everywhere else it would mostly take up space in the repository's
+10 GB of cache storage, which the Nix stores of the hax jobs already fill.
 
 The C extractions are slow, so pull requests skip the ones whose inputs they
 don't change. The inputs are derived from the extracted crates with
