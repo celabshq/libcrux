@@ -18,7 +18,7 @@ macro_rules! run {
             let mut ss = [0u8; 32];
             let kp = KeyPairBytes::from_seed(randomness);
             let ct1 = encapsulate1(kp.pk1(), $input.array(), &mut state, &mut ss).unwrap();
-            let ct2 = encapsulate2(&state, kp.pk2()).unwrap();
+            let ct2 = encapsulate2(&state, kp.pk1(), kp.pk2()).unwrap();
             let ss2 = decapsulate_incremental_key(&key_pair, &ct1, &ct2).unwrap();
             assert_eq!(ss, ss2);
         }

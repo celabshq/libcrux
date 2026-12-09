@@ -5,8 +5,9 @@ use libcrux_secrets::Zeroize;
 use ind_cpa::unpacked::IndCpaPublicKeyUnpacked;
 
 use super::*;
+#[cfg(feature = "alloc")]
+use crate::constants::BYTES_PER_RING_ELEMENT;
 use crate::{
-    constants::BYTES_PER_RING_ELEMENT,
     ind_cca::unpacked::MlKemKeyPairUnpacked,
     ind_cpa::{deserialize_vector, serialize_vector},
     polynomial::{vec_from_bytes, vec_to_bytes},
@@ -92,24 +93,24 @@ fn coefficients_below_q(bytes: &[u8]) -> bool {
 
 /// Incremental trait for unpacked key pairs.
 //<const K: usize, Vector: Operations>
+#[cfg(feature = "alloc")]
 pub trait IncrementalKeyPair {
     /// Get the [`PublicKey1`] from this key pair as bytes.
     ///
     /// The output `bytes` have to be at least 64 bytes long.
     ///
-    /// A party that receives the public key has to validate both parts with
-    /// `validate_pk`.
+    /// `encapsulate2` validates both parts of the public key.
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 
     /// Get the [`PublicKey2`] from this key pair as bytes.
     ///
     /// The output `bytes` have to be at least K * 12 * 32 bytes long.
     ///
-    /// A party that receives the public key has to validate both parts with
-    /// `validate_pk`.
+    /// `encapsulate2` validates both parts of the public key.
     fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 }
 
+#[cfg(feature = "alloc")]
 impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpacked<K, Vector> {
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
         if bytes.len() < 64 {
@@ -142,9 +143,9 @@ impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpa
 /// # Key validation
 ///
 /// `PublicKey1` is not guaranteed to be valid since it cannot be
-///  checked without [`PublicKey2`]. Validate a public key from
-///  another party with `validate_pk` before using a shared secret
-///  from `encapsulate1`.
+/// checked without [`PublicKey2`]. `encapsulate2` validates both parts:
+/// do not use a shared secret from `encapsulate1` before `encapsulate2`
+/// succeeded.
 #[derive(Default)]
 pub struct PublicKey1 {
     pub(super) seed: [u8; 32],
@@ -198,9 +199,8 @@ impl From<&[u8; 64]> for PublicKey1 {
 /// # Key validation
 ///
 /// Building a `PublicKey2` from bytes performs the modulus check of FIPS 203,
-/// 7.2, but does not check that it belongs to a [`PublicKey1`]. Validate a
-/// public key from another party with `validate_pk` before using a shared
-/// secret from `encapsulate1`.
+/// 7.2, but does not check that it belongs to a [`PublicKey1`].
+/// `encapsulate2` checks both.
 #[repr(transparent)]
 pub struct PublicKey2<const LEN: usize> {
     pub(super) t_as_ntt: [u8; LEN],
@@ -210,18 +210,6 @@ impl<const LEN: usize> PublicKey2<LEN> {
     /// Get the size of the second public key in bytes.
     pub const fn len() -> usize {
         LEN
-    }
-
-    /// Deserialize the public key.
-    ///
-    /// Every way to build a [`PublicKey2`] checks that its coefficients are
-    /// less than q.
-    pub(crate) fn deserialize<const K: usize, Vector: Operations>(
-        &self,
-    ) -> [PolynomialRingElement<Vector>; K] {
-        let mut out = from_fn(|_| PolynomialRingElement::<Vector>::ZERO());
-        deserialize_vector(&self.t_as_ntt, &mut out);
-        out
     }
 }
 

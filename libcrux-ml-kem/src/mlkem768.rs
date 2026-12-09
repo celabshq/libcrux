@@ -711,7 +711,7 @@ pub(crate) mod kyber {
 ///     let pk2 = key_pair.pk2();
 ///
 ///     // On the receiver, encapsulate to the public keys.
-///     // Check the public key for consistency.
+///     // Optionally check the public key early. `encapsulate2` checks it as well.
 ///     assert!(validate_pk_bytes(pk1, pk2).is_ok());
 ///
 ///     let mut encaps_state = [0u8; encaps_state_len()];
@@ -725,7 +725,7 @@ pub(crate) mod kyber {
 ///     )
 ///     .unwrap();
 ///
-///     let ct2 = encapsulate2(&encaps_state, &pk2).unwrap();
+///     let ct2 = encapsulate2(&encaps_state, pk1, pk2).unwrap();
 ///
 ///     // Decapsulate the shared secret after receiving ct1 and ct2.
 ///     let shared_secret = decapsulate_incremental_key(key_pair.as_ref(), &ct1, &ct2).unwrap();
@@ -751,7 +751,7 @@ pub(crate) mod kyber {
 ///     let pk2 = key_pair.pk2();
 ///
 ///     // On the receiver, encapsulate to the public keys.
-///     // Check the public key for consistency.
+///     // Optionally check the public key early. `encapsulate2` checks it as well.
 ///     assert!(validate_pk_bytes(pk1, pk2).is_ok());
 ///
 ///     let mut encaps_state = [0u8; encaps_state_len()];
@@ -759,7 +759,7 @@ pub(crate) mod kyber {
 ///     let ct1 = rand::encapsulate1(pk1, &mut rng, &mut encaps_state, &mut encaps_shared_secret)
 ///         .unwrap();
 ///
-///     let ct2 = encapsulate2(&encaps_state, pk2).unwrap();
+///     let ct2 = encapsulate2(&encaps_state, pk1, pk2).unwrap();
 ///
 ///     // Decapsulate the shared secret after receiving ct1 and ct2.
 ///     let shared_secret = decapsulate_compressed_key(key_pair.sk(), &ct1, &ct2);

@@ -189,11 +189,11 @@ macro_rules! impl_consistency_incremental {
                 // ... and then to pk2.
                 // pk2 is passed in as bytes because the deserializaiton is runtime
                 // platform dependent.
-                let ct2 = alloc::encapsulate2(state.as_ref(), &pk2_bytes).unwrap();
+                let ct2 = alloc::encapsulate2(state.as_ref(), &pk1, &pk2_bytes).unwrap();
                 debug_assert_eq!(ct2.value.len(), Ciphertext2::len());
 
                 // encaps2 with serialized state
-                let ct22 = encapsulate2(&serialized_state, &pk2_bytes).unwrap();
+                let ct22 = encapsulate2(&serialized_state, &pk1_bytes, &pk2_bytes).unwrap();
                 assert_eq!(ct2.value, ct22.value);
 
                 assert_eq!(dyn_ss, shared_secret_serialized);
@@ -297,25 +297,29 @@ fn incremental_alloc_parameter_set_mismatch() {
             keys.pk2_bytes(&mut pk2).unwrap();
 
             let (ct1, state, shared_secret) = alloc::encapsulate1(&pk1, random_array());
-            let ct2 = alloc::encapsulate2(state.as_ref(), &pk2).unwrap();
+            let ct2 = alloc::encapsulate2(state.as_ref(), &pk1, &pk2).unwrap();
             assert_eq!(
                 alloc::decapsulate(keys.as_ref(), &ct1, &ct2).unwrap(),
                 shared_secret
             );
 
-            (keys, pk2, state, ct1, ct2)
+            (keys, pk1, pk2, state, ct1, ct2)
         }};
     }
 
-    let (keys512, pk2_512, state512, ct1_512, ct2_512) = valid!(mlkem512);
-    let (keys768, pk2_768, state768, ct1_768, ct2_768) = valid!(mlkem768);
+    let (keys512, pk1_512, pk2_512, state512, ct1_512, ct2_512) = valid!(mlkem512);
+    let (keys768, pk1_768, pk2_768, state768, ct1_768, ct2_768) = valid!(mlkem768);
 
     // Only the keys or the state are of the other parameter set.
-    assert!(mlkem768::incremental::alloc::encapsulate2(state512.as_ref(), &pk2_768,).is_err());
+    assert!(
+        mlkem768::incremental::alloc::encapsulate2(state512.as_ref(), &pk1_768, &pk2_768,).is_err()
+    );
     assert!(
         mlkem768::incremental::alloc::decapsulate(keys512.as_ref(), &ct1_768, &ct2_768,).is_err()
     );
-    assert!(mlkem512::incremental::alloc::encapsulate2(state768.as_ref(), &pk2_512,).is_err());
+    assert!(
+        mlkem512::incremental::alloc::encapsulate2(state768.as_ref(), &pk1_512, &pk2_512,).is_err()
+    );
     assert!(
         mlkem512::incremental::alloc::decapsulate(keys768.as_ref(), &ct1_512, &ct2_512,).is_err()
     );

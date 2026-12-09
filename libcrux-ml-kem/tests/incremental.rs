@@ -102,7 +102,7 @@ macro_rules! incremental_tests {
                 let mut ss = [0u8; 32];
                 let ct1 =
                     encapsulate1(key_pair.pk1(), [seed ^ 0x5a; 32], &mut state, &mut ss).unwrap();
-                let ct2 = encapsulate2(&state, key_pair.pk2()).unwrap();
+                let ct2 = encapsulate2(&state, key_pair.pk1(), key_pair.pk2()).unwrap();
                 (key_pair, state, ss, ct1, ct2)
             }
 
@@ -121,6 +121,16 @@ macro_rules! incremental_tests {
             /// `H(ek)` for the public key `ek = pk2 || seed` in the serialized `key`.
             fn pk_hash(key: &[u8]) -> [u8; 32] {
                 libcrux_sha3::sha256(&[&key[64..SK], &key[..32]].concat())
+            }
+
+            /// A `pk1` that `pk2` belongs to, so that `encapsulate2` accepts or rejects
+            /// `pk2` based on its coefficients alone.
+            fn pk1_for(pk2: &[u8]) -> [u8; 64] {
+                let seed = [0x42; 32];
+                let mut pk1 = [0u8; 64];
+                pk1[..32].copy_from_slice(&seed);
+                pk1[32..].copy_from_slice(&libcrux_sha3::sha256(&[pk2, &seed].concat()));
+                pk1
             }
 
             /// Set the public key hash in `key` to match its public key.
@@ -145,7 +155,8 @@ macro_rules! incremental_tests {
                         let pk2 = bytes::<PK2_LEN>(q);
                         let valid =
                             state_is_valid(&state) && decode_12(&pk2).iter().all(|&c| c < Q as u16);
-                        assert_eq!(encapsulate2(&state, &pk2).is_ok(), valid);
+                        let pk1 = pk1_for(&pk2);
+                        assert_eq!(encapsulate2(&state, &pk1, &pk2).is_ok(), valid);
                     }
                 }
             }
@@ -181,7 +192,7 @@ macro_rules! incremental_tests {
             #[test]
             fn state_out_of_range_is_rejected() {
                 let (key_pair, state, _, _, _) = honest(1);
-                let pk2 = key_pair.pk2();
+                let (pk1, pk2) = (key_pair.pk1(), key_pair.pk2());
                 let r_last = R_LEN / 2 - 1;
                 let e2_first = R_LEN / 2;
                 let e2_last = e2_first + 255;
@@ -202,13 +213,54 @@ macro_rules! incremental_tests {
                         let mut bad = state;
                         set_i16(&mut bad, i, value);
                         let expected = (!ok).then_some(Error::InvalidState);
-                        assert_eq!(encapsulate2(&bad, pk2).err(), expected, "{i}: {value}");
+                        assert_eq!(encapsulate2(&bad, pk1, pk2).err(), expected, "{i}: {value}");
                     }
                 }
 
                 let mut randomness = state;
                 randomness[STATE_LEN - 32..].fill(0xff);
-                assert!(encapsulate2(&randomness, pk2).is_ok());
+                assert!(encapsulate2(&randomness, pk1, pk2).is_ok());
+            }
+
+            /// `encapsulate2` rejects a `pk2` that does not belong to `pk1`.
+            #[test]
+            fn mismatched_pk2_is_rejected() {
+                let (key_pair, state, _, _, _) = honest(6);
+                let (other, _, _, _, _) = honest(7);
+                let (pk1, pk2) = (key_pair.pk1(), key_pair.pk2());
+                assert!(encapsulate2(&state, pk1, pk2).is_ok());
+                for (pk1, pk2) in [(pk1, other.pk2()), (other.pk1(), pk2)] {
+                    assert_eq!(
+                        encapsulate2(&state, pk1, pk2).err(),
+                        Some(Error::InvalidPublicKey)
+                    );
+                }
+                // A wrong seed or hash.
+                for i in [0, 31, 32, 63] {
+                    let mut bad = *pk1;
+                    bad[i] ^= 1;
+                    assert_eq!(
+                        encapsulate2(&state, &bad, pk2).err(),
+                        Some(Error::InvalidPublicKey),
+                        "{i}"
+                    );
+                }
+
+                #[cfg(feature = "alloc")]
+                {
+                    let pk1 = PublicKey1::try_from(pk1 as &[u8]).unwrap();
+                    let other_pk1 = PublicKey1::try_from(other.pk1() as &[u8]).unwrap();
+                    let (_, a_state, _) = alloc::encapsulate1(&pk1, [6; 32]);
+                    assert!(alloc::encapsulate2(a_state.as_ref(), &pk1, pk2).is_ok());
+                    assert_eq!(
+                        alloc::encapsulate2(a_state.as_ref(), &pk1, other.pk2()).err(),
+                        Some(Error::InvalidPublicKey)
+                    );
+                    assert_eq!(
+                        alloc::encapsulate2(a_state.as_ref(), &other_pk1, pk2).err(),
+                        Some(Error::InvalidPublicKey)
+                    );
+                }
             }
 
             /// A key pair is accepted iff the secret key is in `[-3328, 3328]`, the matrix in
@@ -312,7 +364,7 @@ macro_rules! incremental_tests {
             }
 
             /// A non-canonical `pk2` (a coefficient of at least q) is rejected by
-            /// `encapsulate2` and `validate_pk`.
+            /// `encapsulate2` and `validate_pk`, even with a `pk1` it belongs to.
             #[test]
             fn non_canonical_pk2_is_rejected() {
                 let (key_pair, state, _, _, _) = honest(3);
@@ -325,7 +377,12 @@ macro_rules! incremental_tests {
                 ] {
                     let mut bad = *pk2;
                     set_12(&mut bad, i, value);
-                    assert_eq!(encapsulate2(&state, &bad).err(), expected, "{i}: {value}");
+                    let bad_pk1 = pk1_for(&bad);
+                    assert_eq!(
+                        encapsulate2(&state, &bad_pk1, &bad).err(),
+                        expected,
+                        "{i}: {value}"
+                    );
                     #[cfg(feature = "alloc")]
                     {
                         let keys = alloc::generate_key_pair([3; 64]);
@@ -333,7 +390,8 @@ macro_rules! incremental_tests {
                         keys.pk1_bytes(&mut pk1).unwrap();
                         let pk1 = PublicKey1::try_from(&pk1 as &[u8]).unwrap();
                         let (_, a_state, _) = alloc::encapsulate1(&pk1, [3; 32]);
-                        let result = alloc::encapsulate2(a_state.as_ref(), &bad);
+                        let bad_pk1 = PublicKey1::try_from(&bad_pk1 as &[u8]).unwrap();
+                        let result = alloc::encapsulate2(a_state.as_ref(), &bad_pk1, &bad);
                         assert_eq!(result.err(), expected, "alloc {i}: {value}");
                     }
                 }
@@ -349,7 +407,7 @@ macro_rules! incremental_tests {
                 encode_12(&coefficients, &mut non_canonical);
                 assert_ne!(&non_canonical, pk2);
                 assert_eq!(
-                    encapsulate2(&state, &non_canonical).err(),
+                    encapsulate2(&state, &pk1_for(&non_canonical), &non_canonical).err(),
                     Some(Error::InvalidPublicKey)
                 );
 
@@ -456,11 +514,14 @@ macro_rules! incremental_tests {
                 let (a_ct1, a_state, a_ss) = alloc::encapsulate1(&pk1, [8 ^ 0x5a; 32]);
                 assert_eq!(a_ct1.value, ct1.value);
                 assert_eq!(a_ss, ss);
-                let a_ct2 = alloc::encapsulate2(a_state.as_ref(), key_pair.pk2()).unwrap();
+                let a_ct2 = alloc::encapsulate2(a_state.as_ref(), &pk1, key_pair.pk2()).unwrap();
                 assert_eq!(a_ct2.value, ct2.value);
-                assert!(
-                    alloc::encapsulate2(a_state.as_ref(), &key_pair.pk2()[..PK2_LEN - 1]).is_err()
-                );
+                assert!(alloc::encapsulate2(
+                    a_state.as_ref(),
+                    &pk1,
+                    &key_pair.pk2()[..PK2_LEN - 1]
+                )
+                .is_err());
                 assert_eq!(alloc::decapsulate(keys.as_ref(), &ct1, &ct2).unwrap(), ss);
                 let _ = state;
             }
@@ -498,9 +559,10 @@ fn alloc_parameter_set_mismatch() {
     }
     macro_rules! rejects {
         ($m:ident, $keys:expr, $state:expr) => {{
+            let pk1 = $m::incremental::PublicKey1::try_from(&[0u8; 64] as &[u8]).unwrap();
             let pk2 = [0u8; $m::incremental::pk2_len()];
             assert_eq!(
-                $m::incremental::alloc::encapsulate2($state, &pk2).err(),
+                $m::incremental::alloc::encapsulate2($state, &pk1, &pk2).err(),
                 Some($m::incremental::Error::InvalidState)
             );
             let ct1 = $m::incremental::Ciphertext1 {

@@ -72,6 +72,23 @@ pub fn key_generation(c: &mut Criterion) {
         };
     }
 
+    #[cfg(feature = "incremental")]
+    macro_rules! fun_incremental {
+        ($name:expr, $p:path, $group:expr) => {
+            $group.bench_function(
+                format!("platform={},api=incremental (external random)", $name),
+                |b| {
+                    use $p::*;
+                    let mut seed = [0; 64];
+                    rng.try_fill_bytes(&mut seed).unwrap();
+                    b.iter(|| {
+                        let _kp = core::hint::black_box(KeyPairBytes::from_seed(seed));
+                    })
+                },
+            );
+        };
+    }
+
     init!(mlkem512, "Key Generation", c);
     init!(mlkem768, "Key Generation", c);
     init!(mlkem1024, "Key Generation", c);
@@ -116,7 +133,7 @@ pub fn pk_validation(c: &mut Criterion) {
                 b.iter_batched(
                     || {
                         let mut rng = SysRng;
-                        KeyPairCompressedBytes::generate(&mut rng)
+                        KeyPairCompressedBytes::generate(&mut rng).unwrap()
                     },
                     |keypair| {
                         let _valid = black_box(validate_pk_bytes(keypair.pk1(), keypair.pk2()));
@@ -191,9 +208,9 @@ pub fn encapsulation(c: &mut Criterion) {
                     use $p::*;
 
                     let mut seed1 = [0; 64];
-                    SysRng.fill_bytes(&mut seed1);
+                    SysRng.try_fill_bytes(&mut seed1).unwrap();
                     let mut seed2 = [0; 32];
-                    SysRng.fill_bytes(&mut seed2);
+                    SysRng.try_fill_bytes(&mut seed2).unwrap();
 
                     b.iter_batched(
                         || KeyPairCompressedBytes::from_seed(seed1),
@@ -209,7 +226,8 @@ pub fn encapsulation(c: &mut Criterion) {
                             )
                             .unwrap();
 
-                            let _ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
+                            let _ct2 =
+                                encapsulate2(&encaps_state, keypair.pk1(), keypair.pk2()).unwrap();
                         },
                         BatchSize::SmallInput,
                     )
@@ -222,7 +240,7 @@ pub fn encapsulation(c: &mut Criterion) {
                 b.iter_batched(
                     || {
                         let mut rng = SysRng;
-                        KeyPairCompressedBytes::generate(&mut rng)
+                        KeyPairCompressedBytes::generate(&mut rng).unwrap()
                     },
                     |keypair| {
                         let mut rng = SysRng;
@@ -237,7 +255,8 @@ pub fn encapsulation(c: &mut Criterion) {
                         )
                         .unwrap();
 
-                        let _ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
+                        let _ct2 =
+                            encapsulate2(&encaps_state, keypair.pk1(), keypair.pk2()).unwrap();
                     },
                     BatchSize::SmallInput,
                 )
@@ -308,9 +327,9 @@ pub fn decapsulation(c: &mut Criterion) {
                 use $p::*;
 
                 let mut seed1 = [0; 64];
-                SysRng.fill_bytes(&mut seed1);
+                SysRng.try_fill_bytes(&mut seed1).unwrap();
                 let mut seed2 = [0; 32];
-                SysRng.fill_bytes(&mut seed2);
+                SysRng.try_fill_bytes(&mut seed2).unwrap();
 
                 b.iter_batched(
                     || {
@@ -327,7 +346,8 @@ pub fn decapsulation(c: &mut Criterion) {
                         )
                         .unwrap();
 
-                        let ct2 = encapsulate2(&encaps_state, keypair.pk2()).unwrap();
+                        let ct2 =
+                            encapsulate2(&encaps_state, keypair.pk1(), keypair.pk2()).unwrap();
 
                         (ct1, ct2, keypair)
                     },

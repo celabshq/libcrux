@@ -33,7 +33,8 @@ macro_rules! consume {
         use $m::incremental::*;
         let n = $input.len(pk2_len(), pk2_len() + 8);
         let pk2 = $input.vec(n);
-        let _ = core::hint::black_box(alloc::encapsulate2($state, &pk2));
+        let pk1 = PublicKey1::from(&$input.array::<64>());
+        let _ = core::hint::black_box(alloc::encapsulate2($state, &pk1, &pk2));
         let ct1 = Ciphertext1 {
             value: $input.array(),
         };

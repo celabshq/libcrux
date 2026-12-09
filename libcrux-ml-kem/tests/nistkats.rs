@@ -195,7 +195,7 @@ macro_rules! impl_kats {
                         // ... and then to pk2.
                         // pk2 is passed in as bytes because the deserializaiton is runtime
                         // platform dependent.
-                        let ct2 = incremental::alloc::encapsulate2(state.as_ref(), &pk2_bytes).unwrap();
+                        let ct2 = incremental::alloc::encapsulate2(state.as_ref(), &pk1, &pk2_bytes).unwrap();
 
                         (ct1, ct2, ss)
                     };

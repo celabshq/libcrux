@@ -70,6 +70,7 @@ pub(crate) mod multiplexing;
 /// The two parts of the public key can be extracted with [`pk1`] and [`pk2`].
 ///
 /// To [`decapsulate`], the entire key pair is used again.
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn generate_keypair<
     const K: usize,
@@ -349,10 +350,11 @@ pub(crate) fn encapsulate2<
     Vector: Operations,
 >(
     state: &EncapsState<K, Vector>,
-    pk2: &PublicKey2<PK2_LEN>,
+    pk2: &[u8; PK2_LEN],
 ) -> Ciphertext2<C2_SIZE> {
     let mut ciphertext = [0u8; C2_SIZE];
-    let t_as_ntt = pk2.deserialize();
+    let mut t_as_ntt = core::array::from_fn(|_| PolynomialRingElement::<Vector>::ZERO());
+    ind_cpa::deserialize_vector(pk2, &mut t_as_ntt);
 
     ind_cpa::encrypt_c2::<K, VECTOR_V_COMPRESSION_FACTOR, C2_SIZE, Vector>(
         &t_as_ntt,
@@ -375,7 +377,7 @@ pub(crate) fn encapsulate2_serialized<
     Vector: Operations,
 >(
     state: &[u8; STATE_LEN],
-    public_key_part: &PublicKey2<PK2_LEN>,
+    public_key_part: &[u8; PK2_LEN],
 ) -> Result<Ciphertext2<C2_SIZE>, Error> {
     let state = EncapsState::try_from_bytes(state)?;
 
@@ -388,6 +390,7 @@ pub(crate) fn encapsulate2_serialized<
     >(&state, public_key_part))
 }
 
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn decapsulate<
     const K: usize,

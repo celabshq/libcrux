@@ -1,56 +1,68 @@
 use super::*;
 
 #[cfg(all(feature = "simd256", feature = "alloc"))]
-use avx2::{as_keypair as as_avx2_keypair, as_state as as_avx2_state};
+use avx2::{
+    as_keypair as as_avx2_keypair, as_state as as_avx2_state, decapsulate as decapsulate_avx2,
+    encapsulate1 as encapsulate1_avx2, encapsulate2 as encapsulate2_avx2,
+    generate_keypair as generate_keypair_avx2,
+};
 #[cfg(feature = "simd256")]
 use avx2::{
-    decapsulate as decapsulate_avx2, decapsulate_compressed_key as decapsulate_compressed_key_avx2,
+    decapsulate_compressed_key as decapsulate_compressed_key_avx2,
     decapsulate_incremental_key as decapsulate_incremental_key_avx2,
-    encapsulate1 as encapsulate1_avx2, encapsulate1_serialized as encapsulate1_serialized_avx2,
-    encapsulate2 as encapsulate2_avx2, encapsulate2_serialized as encapsulate2_serialized_avx2,
-    generate_keypair as generate_keypair_avx2,
+    encapsulate1_serialized as encapsulate1_serialized_avx2,
+    encapsulate2_serialized as encapsulate2_serialized_avx2,
     generate_keypair_compressed as generate_keypair_compressed_avx2,
     generate_keypair_serialized as generate_keypair_serialized_avx2,
     validate_pk as validate_pk_avx2, validate_pk_bytes as validate_pk_bytes_avx2,
 };
 
 #[cfg(all(feature = "simd128", feature = "alloc"))]
-use neon::{as_keypair as as_neon_keypair, as_state as as_neon_state};
+use neon::{
+    as_keypair as as_neon_keypair, as_state as as_neon_state, decapsulate as decapsulate_neon,
+    encapsulate1 as encapsulate1_neon, encapsulate2 as encapsulate2_neon,
+    generate_keypair as generate_keypair_neon,
+};
 #[cfg(feature = "simd128")]
 use neon::{
-    decapsulate as decapsulate_neon, decapsulate_compressed_key as decapsulate_compressed_key_neon,
+    decapsulate_compressed_key as decapsulate_compressed_key_neon,
     decapsulate_incremental_key as decapsulate_incremental_key_neon,
-    encapsulate1 as encapsulate1_neon, encapsulate1_serialized as encapsulate1_serialized_neon,
-    encapsulate2 as encapsulate2_neon, encapsulate2_serialized as encapsulate2_serialized_neon,
-    generate_keypair as generate_keypair_neon,
+    encapsulate1_serialized as encapsulate1_serialized_neon,
+    encapsulate2_serialized as encapsulate2_serialized_neon,
     generate_keypair_compressed as generate_keypair_compressed_neon,
     generate_keypair_serialized as generate_keypair_serialized_neon,
     validate_pk as validate_pk_neon, validate_pk_bytes as validate_pk_bytes_neon,
 };
 
 #[cfg(all(not(feature = "simd256"), feature = "alloc"))]
-use portable::{as_keypair as as_avx2_keypair, as_state as as_avx2_state};
+use portable::{
+    as_keypair as as_avx2_keypair, as_state as as_avx2_state, decapsulate as decapsulate_avx2,
+    encapsulate1 as encapsulate1_avx2, encapsulate2 as encapsulate2_avx2,
+    generate_keypair as generate_keypair_avx2,
+};
 #[cfg(not(feature = "simd256"))]
 use portable::{
-    decapsulate as decapsulate_avx2, decapsulate_compressed_key as decapsulate_compressed_key_avx2,
+    decapsulate_compressed_key as decapsulate_compressed_key_avx2,
     decapsulate_incremental_key as decapsulate_incremental_key_avx2,
-    encapsulate1 as encapsulate1_avx2, encapsulate1_serialized as encapsulate1_serialized_avx2,
-    encapsulate2 as encapsulate2_avx2, encapsulate2_serialized as encapsulate2_serialized_avx2,
-    generate_keypair as generate_keypair_avx2,
+    encapsulate1_serialized as encapsulate1_serialized_avx2,
+    encapsulate2_serialized as encapsulate2_serialized_avx2,
     generate_keypair_compressed as generate_keypair_compressed_avx2,
     generate_keypair_serialized as generate_keypair_serialized_avx2,
     validate_pk as validate_pk_avx2, validate_pk_bytes as validate_pk_bytes_avx2,
 };
 
 #[cfg(all(not(feature = "simd128"), feature = "alloc"))]
-use portable::{as_keypair as as_neon_keypair, as_state as as_neon_state};
+use portable::{
+    as_keypair as as_neon_keypair, as_state as as_neon_state, decapsulate as decapsulate_neon,
+    encapsulate1 as encapsulate1_neon, encapsulate2 as encapsulate2_neon,
+    generate_keypair as generate_keypair_neon,
+};
 #[cfg(not(feature = "simd128"))]
 use portable::{
-    decapsulate as decapsulate_neon, decapsulate_compressed_key as decapsulate_compressed_key_neon,
+    decapsulate_compressed_key as decapsulate_compressed_key_neon,
     decapsulate_incremental_key as decapsulate_incremental_key_neon,
-    encapsulate1 as encapsulate1_neon, encapsulate1_serialized as encapsulate1_serialized_neon,
-    encapsulate2 as encapsulate2_neon, encapsulate2_serialized as encapsulate2_serialized_neon,
-    generate_keypair as generate_keypair_neon,
+    encapsulate1_serialized as encapsulate1_serialized_neon,
+    encapsulate2_serialized as encapsulate2_serialized_neon,
     generate_keypair_compressed as generate_keypair_compressed_neon,
     generate_keypair_serialized as generate_keypair_serialized_neon,
     validate_pk as validate_pk_neon, validate_pk_bytes as validate_pk_bytes_neon,
@@ -185,42 +197,57 @@ pub(crate) mod alloc {
     pub(crate) fn encapsulate2<
         const K: usize,
         const PK2_LEN: usize,
+        const PK_LEN: usize,
         const C2_SIZE: usize,
         const VECTOR_V_COMPRESSION_FACTOR: usize,
     >(
         state: &dyn State,
+        pk1: &PublicKey1,
         public_key_part: &[u8],
     ) -> Result<Ciphertext2<C2_SIZE>, Error> {
+        // The public key is checked after the downcast, so that a state of
+        // another parameter set is reported as such.
         if libcrux_platform::simd256_support() {
-            let as_avx2_state = as_avx2_state(state.as_any()).ok_or(Error::InvalidState)?;
-            let state = as_avx2_state;
-            let pk2 = PublicKey2::try_from(public_key_part)?;
+            let state = as_avx2_state(state.as_any()).ok_or(Error::InvalidState)?;
+            let pk2 = validated_pk2::<K, PK2_LEN, PK_LEN>(pk1, public_key_part)?;
 
             // This is only unsafe on avx2 platforms
             #[allow(unsafe_code, unused_unsafe)]
             let ct = unsafe {
-                encapsulate2_avx2::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(state, &pk2)
+                encapsulate2_avx2::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(state, pk2)
             };
             Ok(ct)
         } else if libcrux_platform::simd128_support() {
             let state = as_neon_state(state.as_any()).ok_or(Error::InvalidState)?;
-            let pk2 = PublicKey2::try_from(public_key_part)?;
+            let pk2 = validated_pk2::<K, PK2_LEN, PK_LEN>(pk1, public_key_part)?;
             Ok(encapsulate2_neon::<
                 K,
                 PK2_LEN,
                 C2_SIZE,
                 VECTOR_V_COMPRESSION_FACTOR,
-            >(state, &pk2))
+            >(state, pk2))
         } else {
             let state = portable::as_state(state.as_any()).ok_or(Error::InvalidState)?;
-            let pk2 = PublicKey2::try_from(public_key_part)?;
+            let pk2 = validated_pk2::<K, PK2_LEN, PK_LEN>(pk1, public_key_part)?;
             Ok(portable::encapsulate2::<
                 K,
                 PK2_LEN,
                 C2_SIZE,
                 VECTOR_V_COMPRESSION_FACTOR,
-            >(state, &pk2))
+            >(state, pk2))
         }
+    }
+
+    /// Check that `public_key_part` belongs to `pk1` and borrow it as an array.
+    #[inline(always)]
+    fn validated_pk2<'a, const K: usize, const PK2_LEN: usize, const PK_LEN: usize>(
+        pk1: &PublicKey1,
+        public_key_part: &'a [u8],
+    ) -> Result<&'a [u8; PK2_LEN], Error> {
+        validate_pk::<K, PK_LEN>(pk1, public_key_part)?;
+        public_key_part
+            .try_into()
+            .map_err(|_| Error::InvalidInputLength)
     }
 
     #[inline(always)]
@@ -536,7 +563,8 @@ pub(crate) fn encapsulate2<
     state: &[u8; STATE_LEN],
     public_key_part: &[u8; PK2_LEN],
 ) -> Result<Ciphertext2<C2_SIZE>, Error> {
-    let pk2 = PublicKey2::try_from(&public_key_part[..])?;
+    // `public_key_part` was validated by the caller.
+    let pk2 = public_key_part;
     if libcrux_platform::simd256_support() {
         // This is only unsafe on avx2 platforms
         #[allow(unsafe_code, unused_unsafe)]
@@ -547,11 +575,11 @@ pub(crate) fn encapsulate2<
                 C2_SIZE,
                 VECTOR_V_COMPRESSION_FACTOR,
                 STATE_LEN,
-            >(state, &pk2)
+            >(state, pk2)
         }
     } else if libcrux_platform::simd128_support() {
         encapsulate2_serialized_neon::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, STATE_LEN>(
-            state, &pk2,
+            state, pk2,
         )
     } else {
         portable::encapsulate2_serialized::<
@@ -560,7 +588,7 @@ pub(crate) fn encapsulate2<
             C2_SIZE,
             VECTOR_V_COMPRESSION_FACTOR,
             STATE_LEN,
-        >(state, &pk2)
+        >(state, pk2)
     }
 }
 

@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   return an error in debug builds as well, instead of failing a `debug_assert!`
 - [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental API:
   `encapsulate2` now returns `Result<Ciphertext2, Error>`
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): (Breaking) Incremental API:
+  `encapsulate2` and `alloc::encapsulate2` take the `pk1` passed to `encapsulate1` as an
+  additional argument, and fail with `Error::InvalidPublicKey` if `pk2` does not belong to
+  it. `alloc::encapsulate2` fails with `Error::InvalidInputLength` if `pk2` is longer than
+  `pk2_len()`, instead of ignoring the extra bytes
 
 ### Added
 
@@ -46,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `decapsulate_incremental_key` did not perform the hash check of FIPS 203, 7.3 on the
   serialized key pair. It now returns `Error::InvalidKeyPair` if the public key hash does
   not match the public key.
+- [#1702](https://github.com/celabshq/libcrux/pull/1702): Incremental API: `encapsulate2`
+  did not check that `pk2` belongs to `pk1`. A caller that did not call `validate_pk`
+  could encapsulate to a `pk2` chosen by an attacker (e.g. zero), which reveals the shared
+  secret. `encapsulate2` now performs the checks of `validate_pk`.
 
 ## [0.0.12] (2026-11-19)
 

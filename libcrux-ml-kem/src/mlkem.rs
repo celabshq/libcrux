@@ -103,7 +103,8 @@ macro_rules! impl_incr_key_size {
             ///
             /// # Key validation
             ///
-            /// Validate `public_key_part` with [`validate_pk`](super::validate_pk) before using the shared secret.
+            /// `public_key_part` is validated by [`encapsulate2`]. Do not use the shared
+            /// secret before [`encapsulate2`] succeeded.
             pub fn encapsulate1(
                 public_key_part: &PublicKey1,
                 mut randomness: [u8; SHARED_SECRET_SIZE],
@@ -125,20 +126,24 @@ macro_rules! impl_incr_key_size {
 
             /// Encapsulate the second part of the ciphertext.
             ///
-            /// The second part of the public key is passed in as byte slice.
-            /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-            /// short, [`Error::InvalidPublicKey`] if one of its coefficients is not
-            /// less than q, and [`Error::InvalidState`] if `state` was created
-            /// for a different parameter set.
+            /// `pk1` must be the [`PublicKey1`] passed to [`encapsulate1`]. The second
+            /// part of the public key is passed in as byte slice.
+            ///
+            /// [`Error::InvalidState`] is returned if `state` was created for a different
+            /// parameter set, [`Error::InvalidInputLength`] if `public_key_part` does not
+            /// have length [`pk2_len`](super::pk2_len), and [`Error::InvalidPublicKey`] if
+            /// `public_key_part` does not belong to `pk1` or one of its coefficients is
+            /// not less than q.
             ///
             /// # Key validation
             ///
-            /// This performs the modulus check of FIPS 203, 7.2 on `public_key_part`, but does
-            /// not check that it belongs to the [`PublicKey1`] passed to [`encapsulate1`]. Use
-            /// [`validate_pk`](super::validate_pk) for that.
-            pub fn encapsulate2(state: &dyn State, public_key_part: &[u8]) -> Result<Ciphertext2, Error> {
-                multiplexing::alloc::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(
+            /// This validates the public key `pk1`, `public_key_part` as
+            /// [`validate_pk`](super::validate_pk) does, so a shared secret from
+            /// [`encapsulate1`] can be used once this succeeds.
+            pub fn encapsulate2(state: &dyn State, pk1: &PublicKey1, public_key_part: &[u8]) -> Result<Ciphertext2, Error> {
+                multiplexing::alloc::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, CPA_PKE_PUBLIC_KEY_SIZE, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(
                     state,
+                    pk1,
                     public_key_part,
                 )
             }
@@ -236,8 +241,7 @@ macro_rules! impl_incr_key_size {
 
             /// Get the PK1 bytes from the serialized key pair bytes
             ///
-            /// A party that receives the public key has to validate both parts with
-            /// [`validate_pk`].
+            /// `encapsulate2` validates both parts of the public key.
             pub fn pk1(&self) -> &[u8; pk1_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -246,8 +250,7 @@ macro_rules! impl_incr_key_size {
 
             /// Get the PK2 bytes from the serialized key pair bytes
             ///
-            /// A party that receives the public key has to validate both parts with
-            /// [`validate_pk`].
+            /// `encapsulate2` validates both parts of the public key.
             pub fn pk2(&self) -> &[u8; pk2_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -338,8 +341,7 @@ macro_rules! impl_incr_key_size {
 
             /// Get the PK1 bytes from the serialized key pair bytes
             ///
-            /// A party that receives the public key has to validate both parts with
-            /// [`validate_pk`].
+            /// `encapsulate2` validates both parts of the public key.
             pub fn pk1(&self) -> &[u8; pk1_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -349,8 +351,7 @@ macro_rules! impl_incr_key_size {
 
             /// Get the PK2 bytes from the serialized key pair bytes
             ///
-            /// A party that receives the public key has to validate both parts with
-            /// [`validate_pk`].
+            /// `encapsulate2` validates both parts of the public key.
             pub fn pk2(&self) -> &[u8; pk2_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -392,8 +393,7 @@ macro_rules! impl_incr_key_size {
 
         /// Get the PK1 bytes from the serialized key pair bytes
         ///
-        /// A party that receives the public key has to validate both parts with
-        /// [`validate_pk`].
+        /// `encapsulate2` validates both parts of the public key.
         pub fn pk1(
             keypair: &[u8; key_pair_len()],
         ) -> &[u8] {
@@ -402,8 +402,7 @@ macro_rules! impl_incr_key_size {
 
         /// Get the PK2 bytes from the serialized key pair bytes
         ///
-        /// A party that receives the public key has to validate both parts with
-        /// [`validate_pk`].
+        /// `encapsulate2` validates both parts of the public key.
         pub fn pk2(
             keypair: &[u8; key_pair_len()],
         ) -> &[u8] {
@@ -417,9 +416,8 @@ macro_rules! impl_incr_key_size {
         /// modulus check of FIPS 203, 7.2). [`Error::InvalidPublicKey`] is returned
         /// if either check fails.
         ///
-        /// Validate a public key from another party with this before using a shared
-        /// secret from [`encapsulate1`]: neither [`encapsulate1`] nor [`encapsulate2`]
-        /// checks that `pk1` and `pk2` belong together.
+        /// [`encapsulate2`] performs these checks as well. Use this to validate a
+        /// public key before encapsulation, e.g. to reject it early.
         pub fn validate_pk(
             pk1: &PublicKey1,
             pk2: &[u8],
@@ -445,7 +443,8 @@ macro_rules! impl_incr_key_size {
         ///
         /// # Key validation
         ///
-        /// Use [`validate_pk`] to validate `pk1` before using the shared secret.
+        /// `pk1` is validated by [`encapsulate2`]. Do not use the shared secret before
+        /// [`encapsulate2`] succeeded.
         pub fn encapsulate1(
             pk1: &[u8],
             mut randomness: [u8; SHARED_SECRET_SIZE],
@@ -485,7 +484,8 @@ macro_rules! impl_incr_key_size {
             ///
             /// # Key validation
             ///
-            /// Use [`validate_pk`](super::validate_pk) to validate `pk1` before using the shared secret.
+            /// `pk1` is validated by [`encapsulate2`](super::encapsulate2). Do not use the
+            /// shared secret before [`encapsulate2`](super::encapsulate2) succeeded.
             pub fn encapsulate1(
                 pk1: &[u8],
                 rng: &mut impl ::rand::TryCryptoRng,
@@ -512,17 +512,20 @@ macro_rules! impl_incr_key_size {
 
         /// Encapsulate the second part of the ciphertext.
         ///
+        /// `pk1` must be the first part of the public key passed to [`encapsulate1`].
+        ///
+        /// [`Error::InvalidPublicKey`] is returned if `public_key_part` does not belong
+        /// to `pk1` or one of its coefficients is not less than q.
         /// [`Error::InvalidState`] is returned if one of the coefficients of `state`
         /// is outside the range [`encapsulate1`] writes.
-        /// [`Error::InvalidPublicKey`] is returned if a coefficient of
-        /// `public_key_part` is not less than q.
         ///
         /// # Key validation
         ///
-        /// This performs the modulus check of FIPS 203, 7.2 on `public_key_part`, but does
-        /// not check that it belongs to the `pk1` passed to [`encapsulate1`]. Use
-        /// [`validate_pk`] for that.
-        pub fn encapsulate2(state: &[u8; encaps_state_len()], public_key_part: &[u8; pk2_len()]) -> Result<Ciphertext2, Error> {
+        /// This validates the public key `pk1`, `public_key_part` as [`validate_pk`]
+        /// does, so a shared secret from [`encapsulate1`] can be used once this
+        /// succeeds.
+        pub fn encapsulate2(state: &[u8; encaps_state_len()], pk1: &[u8; pk1_len()], public_key_part: &[u8; pk2_len()]) -> Result<Ciphertext2, Error> {
+            multiplexing::validate_pk_bytes::<RANK, CPA_PKE_PUBLIC_KEY_SIZE>(pk1, public_key_part)?;
             multiplexing::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, {encaps_state_len()}>(state, public_key_part)
         }
 
@@ -624,6 +627,7 @@ macro_rules! impl_incr_platform {
             s.downcast_ref()
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn generate_keypair<
             const K: usize,
@@ -724,6 +728,7 @@ macro_rules! impl_incr_platform {
             super::validate_pk_bytes::<K, PK_LEN, $hash, $vector>(pk1, pk2)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate1<
             const K: usize,
@@ -790,6 +795,7 @@ macro_rules! impl_incr_platform {
             >(public_key_part, randomness, state, shared_secret)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate2<
             const K: usize,
@@ -798,7 +804,7 @@ macro_rules! impl_incr_platform {
             const VECTOR_V_COMPRESSION_FACTOR: usize,
         >(
             state: &EncapsState<K, $vector>,
-            public_key_part: &PublicKey2<PK2_LEN>,
+            public_key_part: &[u8; PK2_LEN],
         ) -> Ciphertext2<C2_SIZE> {
             super::encapsulate2::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, $vector>(
                 state,
@@ -815,7 +821,7 @@ macro_rules! impl_incr_platform {
             const STATE_LEN: usize,
         >(
             state: &[u8; STATE_LEN],
-            public_key_part: &PublicKey2<PK2_LEN>,
+            public_key_part: &[u8; PK2_LEN],
         ) -> Result<Ciphertext2<C2_SIZE>, Error> {
             super::encapsulate2_serialized::<
                 K,
@@ -827,6 +833,7 @@ macro_rules! impl_incr_platform {
             >(state, public_key_part)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn decapsulate<
             const K: usize,
