@@ -82,7 +82,7 @@ impl AsRef<[u8; FP_NUM_BYTES]> for SharedSecret {
 
 /// An ECDH public key.
 #[derive(Clone, Copy)]
-pub struct PublicKey(AffinePoint);
+pub struct PublicKey(pub(crate) AffinePoint);
 
 impl PublicKey {
     /// Derives an ECDH shared secret from the public key and a scalar.
@@ -109,7 +109,7 @@ impl PublicKey {
 
         shared_secret
     }
-    /// Read the SEC1 compressed encoding of a public key from the input
+    /// Read the SEC1 uncompressed encoding of a public key from the input
     /// buffer.
     ///
     /// Returns an error if the buffer does not contain a valid encoding of a
