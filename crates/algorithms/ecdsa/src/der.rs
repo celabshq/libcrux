@@ -6,40 +6,41 @@
 //!
 //! Signatures are commonly transported in this form, while `libcrux-ecdsa`
 //! works with the raw `(r, s)` scalars. These helpers convert between the two
-//! representations. Only the small encodings produced by P-256 (each integer is
-//! at most 33 content bytes, the sequence at most ~70 bytes) are relevant, so
-//! short-form lengths are all that is supported. This module deals purely with
-//! encoding, on stack buffers only, since this crate is `no_std` without
-//! `alloc`.
+//! representations. For `N`-byte scalars each integer has at most `N + 1`
+//! content bytes and the sequence at most `2 * (N + 3)`, which stays below 128
+//! for P-256 and P-384, so short-form lengths are all that is supported. This
+//! module deals purely with encoding, on stack buffers only, since this crate is
+//! `no_std` without `alloc`.
 
 const INTEGER_TAG: u8 = 0x02;
 const SEQUENCE_TAG: u8 = 0x30;
 
 const HIGH_BIT: u8 = 0x80;
 
-/// Maximum encoded size of a P-256 `ECDSA-Sig-Value`: 2-byte SEQUENCE header
-/// plus two INTEGERs of at most 2 (tag + length) + 1 (sign byte) + 32
-/// (content) bytes each.
-pub const MAX_DER_LEN: usize = 2 + 2 * (2 + 1 + 32);
-
-/// A DER-encoded `ECDSA-Sig-Value`, held in a fixed-capacity stack buffer.
+/// A DER-encoded `ECDSA-Sig-Value`, held in a stack buffer of `CAP` bytes, the
+/// maximum encoded size for the curve.
 ///
-/// Derefs to the encoded bytes, so it can be used anywhere a `&[u8]` is
-/// expected. The encoding is never longer than [`MAX_DER_LEN`].
+/// Use the per-curve alias, e.g. [`p256::DerSignature`](crate::p256::DerSignature).
+/// Derefs to the encoded bytes, so it can be used anywhere a `&[u8]` is expected.
 #[derive(Clone, Debug)]
-pub struct DerSignature {
-    buf: [u8; MAX_DER_LEN],
-    len: usize,
+pub struct DerSignature<const CAP: usize> {
+    /// The encoding, followed by unused bytes. Its length is not stored
+    /// separately: it is the SEQUENCE header plus the SEQUENCE length octet.
+    buf: [u8; CAP],
 }
 
-impl DerSignature {
+impl<const CAP: usize> DerSignature<CAP> {
     /// The encoded bytes.
     pub fn as_bytes(&self) -> &[u8] {
-        &self.buf[..self.len]
+        let len = 2 + self.buf[1] as usize;
+        // `raw_to_der` never writes a length beyond `CAP`; the bound makes
+        // the slice in range without relying on that.
+        let len = if len > CAP { CAP } else { len };
+        &self.buf[..len]
     }
 }
 
-impl core::ops::Deref for DerSignature {
+impl<const CAP: usize> core::ops::Deref for DerSignature<CAP> {
     type Target = [u8];
 
     fn deref(&self) -> &[u8] {
@@ -47,99 +48,111 @@ impl core::ops::Deref for DerSignature {
     }
 }
 
-impl AsRef<[u8]> for DerSignature {
+impl<const CAP: usize> AsRef<[u8]> for DerSignature<CAP> {
     fn as_ref(&self) -> &[u8] {
         self.as_bytes()
     }
 }
 
-/// Append `data` to `buf` at `*pos`, advancing `*pos`.
-fn push(buf: &mut [u8; MAX_DER_LEN], pos: &mut usize, data: &[u8]) {
-    debug_assert!(*pos + data.len() <= MAX_DER_LEN);
-    buf[*pos..*pos + data.len()].copy_from_slice(data);
-    *pos += data.len();
-}
-
-/// DER-encode a big-endian unsigned integer as an ASN.1 `INTEGER` into `buf`
-/// at `*pos`, advancing `*pos` past the written bytes.
-fn encode_integer(buf: &mut [u8; MAX_DER_LEN], pos: &mut usize, value: &[u8; 32]) {
-    // Strip leading zero bytes, but keep at least one byte.
+/// Index of the first byte of the minimal big-endian representation of
+/// `value`: leading zero bytes are skipped, but at least one byte is kept.
+fn first_significant_byte<const N: usize>(value: &[u8; N]) -> usize {
     let mut start = 0;
-    while start + 1 < value.len() && value[start] == 0 {
+    while start + 1 < N && value[start] == 0 {
         start += 1;
     }
-    let content = &value[start..];
+    start
+}
+
+/// DER-encode the big-endian unsigned integer `value` as an ASN.1 `INTEGER`
+/// into `buf` at `pos`, and return the position after it.
+///
+/// Writes at most `N + 3` bytes: tag, length, sign byte and `N` content bytes.
+fn encode_integer<const N: usize, const CAP: usize>(
+    buf: &mut [u8; CAP],
+    pos: usize,
+    value: &[u8; N],
+) -> usize {
+    let content = &value[first_significant_byte(value)..];
 
     // ASN.1 integers are signed. If the high bit is set, prepend a zero byte
     // so the value is interpreted as positive.
-    let needs_sign_byte = content.first().is_some_and(|b| b & HIGH_BIT != 0);
-    let content_len = content.len() + if needs_sign_byte { 1 } else { 0 };
+    let sign_len = if content[0] & HIGH_BIT != 0 { 1 } else { 0 };
 
-    push(buf, pos, &[INTEGER_TAG, content_len as u8]); // content length always < 128 for P-256
-    if needs_sign_byte {
-        push(buf, pos, &[0x00]);
+    buf[pos] = INTEGER_TAG;
+    buf[pos + 1] = (sign_len + content.len()) as u8; // below 128, see `raw_to_der`
+    if sign_len == 1 {
+        buf[pos + 2] = 0x00;
     }
-    push(buf, pos, content);
+    let start = pos + 2 + sign_len;
+    let end = start + content.len();
+    buf[start..end].copy_from_slice(content);
+    end
 }
 
-/// Encode a raw `(r, s)` P-256 signature (each 32 bytes) as a DER
+/// Encode a raw `(r, s)` signature with `N`-byte scalars as a DER
 /// `ECDSA-Sig-Value`.
-pub(crate) fn raw_to_der(r: &[u8; 32], s: &[u8; 32]) -> DerSignature {
-    let mut buf = [0u8; MAX_DER_LEN];
-    // Encode the integers into a scratch area first so we know the body
-    // length before writing the SEQUENCE header.
-    let mut body = [0u8; MAX_DER_LEN];
-    let mut body_len = 0;
-    encode_integer(&mut body, &mut body_len, r);
-    encode_integer(&mut body, &mut body_len, s);
+pub(crate) fn raw_to_der<const N: usize, const CAP: usize>(
+    r: &[u8; N],
+    s: &[u8; N],
+) -> DerSignature<CAP> {
+    const {
+        // `CAP` is the largest encoding: a 2-byte SEQUENCE header and two
+        // INTEGERs of tag, length, sign byte and `N` content bytes. The body
+        // length must fit the short form.
+        assert!(N > 0 && CAP == 2 + 2 * (N + 3) && CAP - 2 < 0x80);
+    }
 
-    let mut pos = 0;
-    push(&mut buf, &mut pos, &[SEQUENCE_TAG, body_len as u8]); // body length always < 128 for P-256
-    push(&mut buf, &mut pos, &body[..body_len]);
+    let mut buf = [0u8; CAP];
+    let end = encode_integer(&mut buf, 2, r);
+    let end = encode_integer(&mut buf, end, s);
 
-    DerSignature { buf, len: pos }
+    buf[0] = SEQUENCE_TAG;
+    buf[1] = (end - 2) as u8;
+
+    DerSignature { buf }
 }
 
-/// Read a DER short-form length starting at `*pos`, advancing `*pos` past the
-/// length octet, and verifying that it is at most `MAX`.
+/// Decode a DER short-form length octet, rejecting lengths above `max`.
 ///
 /// Long-form lengths are rejected outright. DER requires the minimal encoding,
-/// so the long form only ever encodes a length of at least 128 — which no
-/// P-256 `ECDSA-Sig-Value` can reach: an INTEGER that long has more than 32
-/// content bytes, and a SEQUENCE that long cannot be filled by two such
-/// INTEGERs.
-fn read_len<const MAX: usize>(bytes: &[u8], pos: &mut usize) -> Option<usize> {
-    const {
-        assert!(MAX < 0x80, "short-form DER length cannot exceed 127");
-    }
-    let first = *bytes.get(*pos)? as usize;
-    *pos += 1;
-    if first <= MAX {
-        Some(first)
+/// so the long form only ever encodes a length of at least 128, which no
+/// supported `ECDSA-Sig-Value` can reach: an INTEGER that long has more than
+/// `N + 1` content bytes, and a SEQUENCE that long cannot be filled by two
+/// such INTEGERs.
+fn read_len(octet: u8, max: usize) -> Option<usize> {
+    if octet & HIGH_BIT == 0 && octet as usize <= max {
+        Some(octet as usize)
     } else {
         None
     }
 }
 
-/// Read a DER `INTEGER` starting at `*pos` and return it left-padded to 32
-/// bytes, advancing `*pos` past the integer.
+/// Read a DER `INTEGER` from the front of `bytes`, returning it left-padded to
+/// `N` bytes together with the bytes that follow it.
+fn read_integer<const N: usize>(bytes: &[u8]) -> Option<([u8; N], &[u8])> {
+    if bytes.len() < 2 || bytes[0] != INTEGER_TAG {
+        return None;
+    }
+    let len = read_len(bytes[1], N + 1)?;
+    if len == 0 || len > bytes.len() - 2 {
+        return None;
+    }
+    let (content, rest) = bytes[2..].split_at(len);
+    let value = integer_value(content)?;
+    Some((value, rest))
+}
+
+/// The value of the content octets of a DER `INTEGER`, left-padded to `N`
+/// bytes.
 ///
 /// Rejects non-canonical encodings: a redundant leading zero byte (one not
 /// needed to keep the value non-negative), and a negative value (ECDSA `r`
 /// and `s` are always non-negative).
-fn read_integer_32(bytes: &[u8], pos: &mut usize) -> Option<[u8; 32]> {
-    if *bytes.get(*pos)? != INTEGER_TAG {
+fn integer_value<const N: usize>(content: &[u8]) -> Option<[u8; N]> {
+    if content.is_empty() {
         return None;
     }
-    *pos += 1;
-
-    let len = read_len::<33>(bytes, pos)?;
-    if len == 0 {
-        return None;
-    }
-
-    let content = bytes.get(*pos..*pos + len)?;
-    *pos += len;
 
     let value = if content[0] == 0x00 {
         if content.len() > 1 && content[1] & HIGH_BIT == 0 {
@@ -155,33 +168,39 @@ fn read_integer_32(bytes: &[u8], pos: &mut usize) -> Option<[u8; 32]> {
         content
     };
 
-    if value.len() > 32 {
+    if value.len() > N {
         return None;
     }
 
-    let mut out = [0u8; 32];
-    out[32 - value.len()..].copy_from_slice(value);
+    let mut out = [0u8; N];
+    out[N - value.len()..].copy_from_slice(value);
     Some(out)
 }
 
-/// Decode a DER `ECDSA-Sig-Value` into raw `(r, s)` scalars, each 32 bytes.
+/// Decode a DER `ECDSA-Sig-Value` into raw `(r, s)` scalars of `N` bytes each.
 ///
-/// Returns `None` if the input is not a well-formed P-256 signature.
-pub(crate) fn der_to_raw(der: &[u8]) -> Option<([u8; 32], [u8; 32])> {
-    let mut pos = 0;
-    if *der.get(pos)? != SEQUENCE_TAG {
+/// Returns `None` if the input is not a well-formed signature for `N`-byte
+/// scalars.
+pub(crate) fn der_to_raw<const N: usize>(der: &[u8]) -> Option<([u8; N], [u8; N])> {
+    const {
+        assert!(N > 0 && 2 * (N + 3) < 0x80);
+    }
+
+    if der.len() < 2 || der[0] != SEQUENCE_TAG {
         return None;
     }
-    pos += 1;
-    let seq_len = read_len::<{ MAX_DER_LEN - 2 }>(der, &mut pos)?;
-    if pos + seq_len != der.len() {
+
+    let seq_len = read_len(der[1], 2 * (N + 3))?;
+    if seq_len != der.len() - 2 {
         return None;
     }
-    let r = read_integer_32(der, &mut pos)?;
-    let s = read_integer_32(der, &mut pos)?;
-    if pos != der.len() {
+
+    let (r, rest) = read_integer(&der[2..])?;
+    let (s, rest) = read_integer(rest)?;
+    if !rest.is_empty() {
         return None;
     }
+
     Some((r, s))
 }
 
@@ -189,31 +208,68 @@ pub(crate) fn der_to_raw(der: &[u8]) -> Option<([u8; 32], [u8; 32])> {
 mod tests {
     use super::*;
 
+    const P256_DER_LEN: usize = 2 + 2 * (32 + 3);
+    const P384_DER_LEN: usize = 2 + 2 * (48 + 3);
+
+    fn roundtrip<const N: usize, const CAP: usize>(r: [u8; N], s: [u8; N]) -> DerSignature<CAP> {
+        let der: DerSignature<CAP> = raw_to_der(&r, &s);
+        assert_eq!(der_to_raw::<N>(der.as_bytes()), Some((r, s)));
+        der
+    }
+
     #[test]
     fn roundtrip_high_bit() {
-        let r = [0x80u8; 32]; // high bit set → needs sign padding
-        let s = [0x01u8; 32];
-        let der = raw_to_der(&r, &s);
-        let (r2, s2) = der_to_raw(der.as_bytes()).unwrap();
-        assert_eq!(r, r2);
-        assert_eq!(s, s2);
+        // High bit set → needs sign padding.
+        let der = roundtrip::<32, P256_DER_LEN>([0x80; 32], [0x01; 32]);
+        assert_eq!(der.len(), 2 + (2 + 33) + (2 + 32));
+        let der = roundtrip::<48, P384_DER_LEN>([0x80; 48], [0x01; 48]);
+        assert_eq!(der.len(), 2 + (2 + 49) + (2 + 48));
+    }
+
+    #[test]
+    fn roundtrip_max_len() {
+        let der = roundtrip::<32, P256_DER_LEN>([0xff; 32], [0xff; 32]);
+        assert_eq!(der.len(), P256_DER_LEN);
+        let der = roundtrip::<48, P384_DER_LEN>([0xff; 48], [0xff; 48]);
+        assert_eq!(der.len(), P384_DER_LEN);
     }
 
     #[test]
     fn roundtrip_leading_zeros() {
+        // Small values with many leading zeros.
         let mut r = [0u8; 32];
-        r[31] = 0x2a; // small value with many leading zeros
-        let s = [0xffu8; 32];
-        let der = raw_to_der(&r, &s);
-        let (r2, s2) = der_to_raw(der.as_bytes()).unwrap();
-        assert_eq!(r, r2);
-        assert_eq!(s, s2);
+        r[31] = 0x2a;
+        roundtrip::<32, P256_DER_LEN>(r, [0xff; 32]);
+        let mut r = [0u8; 48];
+        r[47] = 0x2a;
+        roundtrip::<48, P384_DER_LEN>(r, [0xff; 48]);
+    }
+
+    #[test]
+    fn roundtrip_zero() {
+        // Zero is encoded as a single zero content byte.
+        let der = roundtrip::<32, P256_DER_LEN>([0; 32], [0; 32]);
+        assert_eq!(
+            der.as_bytes(),
+            [SEQUENCE_TAG, 6, INTEGER_TAG, 1, 0, INTEGER_TAG, 1, 0]
+        );
+        roundtrip::<48, P384_DER_LEN>([0; 48], [0; 48]);
     }
 
     #[test]
     fn rejects_garbage() {
-        assert!(der_to_raw(&[0x00, 0x01, 0x02]).is_none());
-        assert!(der_to_raw(&[]).is_none());
+        assert!(der_to_raw::<32>(&[0x00, 0x01, 0x02]).is_none());
+        assert!(der_to_raw::<32>(&[]).is_none());
+        assert!(der_to_raw::<48>(&[0x00, 0x01, 0x02]).is_none());
+        assert!(der_to_raw::<48>(&[]).is_none());
+    }
+
+    #[test]
+    fn rejects_truncated() {
+        let der = roundtrip::<48, P384_DER_LEN>([0x80; 48], [0x01; 48]);
+        for len in 0..der.len() {
+            assert!(der_to_raw::<48>(&der[..len]).is_none());
+        }
     }
 
     #[test]
@@ -231,7 +287,7 @@ mod tests {
             0xa2, 0xbb, 0xd0, 0xa5, 0xc3, 0x84, 0xee, 0x14, 0x93, 0xb1, 0xf5, 0x18, 0x6a, 0x87,
             0x13, 0x9c, 0xac, 0x5d, 0xf4, 0x08, 0x7c, 0x13, 0x4b, 0x49, 0x15, 0x68, 0x47, 0xdb,
         ];
-        assert!(der_to_raw(&sig).is_none());
+        assert!(der_to_raw::<32>(&sig).is_none());
     }
 
     #[test]
@@ -240,11 +296,11 @@ mod tests {
         // encodes a negative integer, which is invalid for an ECDSA scalar.
         let mut r = [0u8; 32];
         r[31] = 0x01;
-        let der = raw_to_der(&r, &r);
+        let der: DerSignature<P256_DER_LEN> = raw_to_der(&r, &r);
         let mut sig = der.as_bytes().to_vec();
         let s_content_start = sig.len() - 1;
         sig[s_content_start] = 0x81;
-        assert!(der_to_raw(&sig).is_none());
+        assert!(der_to_raw::<32>(&sig).is_none());
     }
 
     #[test]
@@ -262,29 +318,54 @@ mod tests {
             0x01,
             0x01,
         ];
-        assert!(der_to_raw(&sig).is_none());
+        assert!(der_to_raw::<32>(&sig).is_none());
+        assert!(der_to_raw::<48>(&sig).is_none());
+    }
+
+    /// A SEQUENCE of an INTEGER with `len` content bytes (`0x01` each) and the
+    /// INTEGER 1.
+    fn long_integer(len: usize) -> ([u8; 128], usize) {
+        let mut sig = [0x01u8; 128];
+        sig[0] = SEQUENCE_TAG;
+        sig[1] = ((2 + len) + 3) as u8;
+        sig[2] = INTEGER_TAG;
+        sig[3] = len as u8;
+        sig[4 + len] = INTEGER_TAG;
+        sig[5 + len] = 1;
+        (sig, 2 + (2 + len) + 3)
     }
 
     #[test]
     fn rejects_overly_long_integer() {
-        // An INTEGER with length 34 (exceeding maximum 33 content bytes for P-256)
-        let mut sig = [0u8; 2 + (2 + 34) + (2 + 1)];
-        sig[0] = SEQUENCE_TAG;
-        sig[1] = (2 + 34) + (2 + 1);
-        sig[2] = INTEGER_TAG;
-        sig[3] = 34;
-        sig[38] = INTEGER_TAG;
-        sig[39] = 1;
-        sig[40] = 1;
-        assert!(der_to_raw(&sig).is_none());
+        // An INTEGER with more content bytes than a scalar has (plus the sign
+        // byte). With a leading 0x01 the value has no zero padding, so it
+        // genuinely does not fit.
+        let (sig, len) = long_integer(32);
+        assert!(der_to_raw::<32>(&sig[..len]).is_some());
+        let (sig, len) = long_integer(33);
+        assert!(der_to_raw::<32>(&sig[..len]).is_none());
+        let (sig, len) = long_integer(34);
+        assert!(der_to_raw::<32>(&sig[..len]).is_none());
+
+        let (sig, len) = long_integer(48);
+        assert!(der_to_raw::<48>(&sig[..len]).is_some());
+        let (sig, len) = long_integer(49);
+        assert!(der_to_raw::<48>(&sig[..len]).is_none());
+        let (sig, len) = long_integer(50);
+        assert!(der_to_raw::<48>(&sig[..len]).is_none());
     }
 
     #[test]
     fn rejects_overly_long_sequence() {
-        // A SEQUENCE with length exceeding MAX_DER_LEN - 2
-        let mut sig = [0u8; MAX_DER_LEN + 1];
+        // A SEQUENCE longer than the largest encoding.
+        let mut sig = [0u8; P256_DER_LEN + 1];
         sig[0] = SEQUENCE_TAG;
-        sig[1] = (MAX_DER_LEN - 2 + 1) as u8;
-        assert!(der_to_raw(&sig).is_none());
+        sig[1] = (P256_DER_LEN - 2 + 1) as u8;
+        assert!(der_to_raw::<32>(&sig).is_none());
+
+        let mut sig = [0u8; P384_DER_LEN + 1];
+        sig[0] = SEQUENCE_TAG;
+        sig[1] = (P384_DER_LEN - 2 + 1) as u8;
+        assert!(der_to_raw::<48>(&sig).is_none());
     }
 }

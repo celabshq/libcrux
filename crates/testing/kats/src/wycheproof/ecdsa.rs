@@ -48,4 +48,28 @@ impl TestSet {
         let data = include_str!("../../wycheproof/ecdsa_secp256r1_sha512_test.json");
         serde_json::from_str(data).expect("could not deserialize ecdsa_secp256r1_sha512 KAT file")
     }
+
+    pub fn load_secp384r1_sha384() -> Self {
+        let data = include_str!("../../wycheproof/ecdsa_secp384r1_sha384_test.json");
+        serde_json::from_str(data).expect("could not deserialize ecdsa_secp384r1_sha384 KAT file")
+    }
+
+    pub fn load_secp384r1_sha512() -> Self {
+        let data = include_str!("../../wycheproof/ecdsa_secp384r1_sha512_test.json");
+        serde_json::from_str(data).expect("could not deserialize ecdsa_secp384r1_sha512 KAT file")
+    }
+
+    /// Signatures are IEEE P1363 encoded (`r || s`) instead of DER.
+    pub fn load_secp384r1_sha384_p1363() -> Self {
+        let data = include_str!("../../wycheproof/ecdsa_secp384r1_sha384_p1363_test.json");
+        serde_json::from_str(data)
+            .expect("could not deserialize ecdsa_secp384r1_sha384_p1363 KAT file")
+    }
+
+    /// Signatures are IEEE P1363 encoded (`r || s`) instead of DER.
+    pub fn load_secp384r1_sha512_p1363() -> Self {
+        let data = include_str!("../../wycheproof/ecdsa_secp384r1_sha512_p1363_test.json");
+        serde_json::from_str(data)
+            .expect("could not deserialize ecdsa_secp384r1_sha512_p1363 KAT file")
+    }
 }
