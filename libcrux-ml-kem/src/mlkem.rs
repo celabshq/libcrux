@@ -624,6 +624,7 @@ macro_rules! impl_incr_platform {
             s.downcast_ref()
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn generate_keypair<
             const K: usize,
@@ -724,6 +725,7 @@ macro_rules! impl_incr_platform {
             super::validate_pk_bytes::<K, PK_LEN, $hash, $vector>(pk1, pk2)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate1<
             const K: usize,
@@ -790,6 +792,7 @@ macro_rules! impl_incr_platform {
             >(public_key_part, randomness, state, shared_secret)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate2<
             const K: usize,
@@ -827,6 +830,7 @@ macro_rules! impl_incr_platform {
             >(state, public_key_part)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn decapsulate<
             const K: usize,

@@ -5,8 +5,9 @@ use libcrux_secrets::Zeroize;
 use ind_cpa::unpacked::IndCpaPublicKeyUnpacked;
 
 use super::*;
+#[cfg(feature = "alloc")]
+use crate::constants::BYTES_PER_RING_ELEMENT;
 use crate::{
-    constants::BYTES_PER_RING_ELEMENT,
     ind_cca::unpacked::MlKemKeyPairUnpacked,
     ind_cpa::{deserialize_vector, serialize_vector},
     polynomial::{vec_from_bytes, vec_to_bytes},
@@ -92,6 +93,7 @@ fn coefficients_below_q(bytes: &[u8]) -> bool {
 
 /// Incremental trait for unpacked key pairs.
 //<const K: usize, Vector: Operations>
+#[cfg(feature = "alloc")]
 pub trait IncrementalKeyPair {
     /// Get the [`PublicKey1`] from this key pair as bytes.
     ///
@@ -110,6 +112,7 @@ pub trait IncrementalKeyPair {
     fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 }
 
+#[cfg(feature = "alloc")]
 impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpacked<K, Vector> {
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
         if bytes.len() < 64 {

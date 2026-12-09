@@ -70,6 +70,7 @@ pub(crate) mod multiplexing;
 /// The two parts of the public key can be extracted with [`pk1`] and [`pk2`].
 ///
 /// To [`decapsulate`], the entire key pair is used again.
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn generate_keypair<
     const K: usize,
@@ -388,6 +389,7 @@ pub(crate) fn encapsulate2_serialized<
     >(&state, public_key_part))
 }
 
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn decapsulate<
     const K: usize,
