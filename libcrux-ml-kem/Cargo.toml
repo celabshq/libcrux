@@ -1,6 +1,6 @@
 [package]
 name = "libcrux-ml-kem"
-version = "0.0.13-pre.1"
+version = "0.0.13"
 authors.workspace = true
 license.workspace = true
 edition.workspace = true

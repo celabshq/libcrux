@@ -1,6 +1,6 @@
 [package]
 name = "hpke-rs-rust-crypto"
-version = "0.8.1-pre.1"
+version = "0.8.1"
 authors = ["Franziskus Kiefer <franziskuskiefer@gmail.com>"]
 edition = "2021"
 rust-version = "1.89.0"
