@@ -1,6 +1,6 @@
 [package]
 name = "hpke-rs-libcrux"
-version = "0.8.2-pre.1"
+version = "0.8.2"
 authors = ["Franziskus Kiefer <franziskuskiefer@gmail.com>"]
 edition = "2021"
 rust-version = "1.88.0"
