@@ -167,6 +167,12 @@ jobs:
           cargo clean
           cargo hack test --each-feature --exclude-features "$EXCLUDE_FEATURES" --verbose
 
+      - name: 🔨 Cargo Check Benches
+        if: ${{ matrix.bits == 64 }}
+        run: |
+          if [ "$EXCLUDE_FEATURES" = simd128 ]; then SIMD=simd256; else SIMD=simd128; fi
+          cargo check --benches --features "incremental,$SIMD" --verbose
+
   build-intel-macos:
     if: ${{ github.event_name != 'merge_group' }}
 
