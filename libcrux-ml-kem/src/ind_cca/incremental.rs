@@ -70,6 +70,7 @@ pub(crate) mod multiplexing;
 /// The two parts of the public key can be extracted with [`pk1`] and [`pk2`].
 ///
 /// To [`decapsulate`], the entire key pair is used again.
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn generate_keypair<
     const K: usize,
@@ -250,7 +251,6 @@ pub(crate) fn encapsulate1_serialized<
     state: &mut [u8],
     shared_secret: &mut [u8],
 ) -> Result<Ciphertext1<C1_SIZE>, Error> {
-    debug_assert!(shared_secret.len() >= SHARED_SECRET_SIZE);
     if shared_secret.len() < SHARED_SECRET_SIZE {
         return Err(Error::InvalidOutputLength);
     }
@@ -325,13 +325,8 @@ fn validate_pk_parts<const K: usize, const PK_LEN: usize, Hasher: Hash<K>, Vecto
     pk1_hash: &[u8],
     pk2: &[u8],
 ) -> Result<(), Error> {
-    // Build the full public key: t || 𝜌
-    let mut pk = [0u8; PK_LEN];
-    let pk2_len = K * BITS_PER_RING_ELEMENT / 8;
-    debug_assert!(pk2_len == pk2.len());
-
-    pk[0..pk2_len].copy_from_slice(&pk2);
-    pk[pk2_len..].copy_from_slice(&pk1_seed);
+    debug_assert!(K * BITS_PER_RING_ELEMENT / 8 == pk2.len());
+    let pk = public_key::<PK_LEN>(pk1_seed, pk2);
 
     let hash = Hasher::H(&pk);
     if hash != pk1_hash {
@@ -382,15 +377,19 @@ pub(crate) fn encapsulate2_serialized<
 >(
     state: &[u8; STATE_LEN],
     public_key_part: &PublicKey2<PK2_LEN>,
-) -> Ciphertext2<C2_SIZE> {
-    let state = EncapsState::from_bytes(state);
+) -> Result<Ciphertext2<C2_SIZE>, Error> {
+    let state = EncapsState::try_from_bytes(state)?;
 
-    encapsulate2::<K, PK2_LEN, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, Vector>(
-        &state,
-        public_key_part,
-    )
+    Ok(encapsulate2::<
+        K,
+        PK2_LEN,
+        C2_SIZE,
+        VECTOR_V_COMPRESSION_FACTOR,
+        Vector,
+    >(&state, public_key_part))
 }
 
+#[cfg(feature = "alloc")]
 #[inline(always)]
 pub(crate) fn decapsulate<
     const K: usize,
@@ -468,7 +467,8 @@ pub(crate) fn decapsulate_incremental_key<
     ciphertext2: &Ciphertext2<C2_SIZE>,
 ) -> Result<MlKemSharedSecret, Error> {
     // Build an unpacked key pair from the input bytes.
-    let key_pair: KeyPair<K, PK2_LEN, Vector> = KeyPair::from_bytes(key)?;
+    let key_pair: KeyPair<K, PK2_LEN, Vector> =
+        KeyPair::from_bytes::<PUBLIC_KEY_SIZE, Hasher>(key)?;
 
     let mut ciphertext = [0u8; CIPHERTEXT_SIZE];
     ciphertext[..C1_SIZE].copy_from_slice(&ciphertext1.value);

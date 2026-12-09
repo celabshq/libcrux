@@ -7,11 +7,18 @@ edition = "2021"
 [package.metadata]
 cargo-fuzz = true
 
+# Keep this out of the workspace. The fuzz targets enable the `incremental` and
+# `alloc` features of libcrux-ml-kem, and as a workspace member, feature
+# unification would enable them in every workspace build.
+[workspace]
+
 [dependencies]
 libfuzzer-sys = "0.4"
+libcrux-sha3 = { path = "../../crates/algorithms/sha3" }
 
 [dependencies.libcrux-ml-kem]
 path = ".."
+features = ["incremental", "alloc"]
 
 [[bin]]
 name = "keygen"
@@ -30,6 +37,48 @@ bench = false
 [[bin]]
 name = "decaps"
 path = "fuzz_targets/decaps.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_encapsulate1"
+path = "fuzz_targets/incremental_encapsulate1.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_encapsulate2"
+path = "fuzz_targets/incremental_encapsulate2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_decapsulate"
+path = "fuzz_targets/incremental_decapsulate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_validate_pk"
+path = "fuzz_targets/incremental_validate_pk.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_alloc"
+path = "fuzz_targets/incremental_alloc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incremental_keygen"
+path = "fuzz_targets/incremental_keygen.rs"
 test = false
 doc = false
 bench = false

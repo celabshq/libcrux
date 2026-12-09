@@ -10,8 +10,8 @@ macro_rules! impl_incr_key_size {
     () => {
         use crate::ind_cca::incremental::multiplexing;
 
-        use self::incremental::types::{self, Error};
-        pub use self::incremental::types::{PublicKey1, PublicKey2};
+        use self::incremental::types;
+        pub use self::incremental::types::{Error, PublicKey1, PublicKey2};
 
         use super::*;
         use ind_cca::incremental;
@@ -72,7 +72,7 @@ macro_rules! impl_incr_key_size {
             SHARED_SECRET_SIZE
         }
 
-        /// Functions in this module require an allocator to use [`Box`].
+        /// Functions in this module require an allocator to use [`Box`](::alloc::boxed::Box).
         ///
         /// Instead of serializing keys and state, the functions in this module return
         /// the platform dependent keys and state types for immediate use.
@@ -83,6 +83,8 @@ macro_rules! impl_incr_key_size {
             use ::alloc::boxed::Box;
 
             /// Generate a new key pair for incremental encapsulation.
+            ///
+            /// The keys can be used with [`decapsulate`] without further validation.
             pub fn generate_key_pair(mut randomness: [u8; KEY_GENERATION_SEED_SIZE]) -> Box<dyn Keys> {
                 let result = multiplexing::alloc::generate_keypair::<
                     RANK,
@@ -98,6 +100,10 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Encapsulate the first part of the ciphertext.
+            ///
+            /// # Key validation
+            ///
+            /// Validate `public_key_part` with [`validate_pk`](super::validate_pk) before using the shared secret.
             pub fn encapsulate1(
                 public_key_part: &PublicKey1,
                 mut randomness: [u8; SHARED_SECRET_SIZE],
@@ -121,7 +127,15 @@ macro_rules! impl_incr_key_size {
             ///
             /// The second part of the public key is passed in as byte slice.
             /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-            /// short.
+            /// short, [`Error::InvalidPublicKey`] if one of its coefficients is not
+            /// less than q, and [`Error::InvalidState`] if `state` was created
+            /// for a different parameter set.
+            ///
+            /// # Key validation
+            ///
+            /// This performs the modulus check of FIPS 203, 7.2 on `public_key_part`, but does
+            /// not check that it belongs to the [`PublicKey1`] passed to [`encapsulate1`]. Use
+            /// [`validate_pk`](super::validate_pk) for that.
             pub fn encapsulate2(state: &dyn State, public_key_part: &[u8]) -> Result<Ciphertext2, Error> {
                 multiplexing::alloc::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR>(
                     state,
@@ -130,11 +144,21 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Decapsulate incremental ciphertexts.
+            ///
+            /// [`Error::InvalidKeyPair`] is returned if `private_key` was generated
+            /// for a different parameter set.
+            ///
+            /// # Key validation
+            ///
+            /// `private_key` is not validated. Keys from [`generate_key_pair`] need no
+            /// validation. An unpacked key pair of the non-incremental API can be used
+            /// as well; if it was built from a serialized private key, validate it with
+            /// [`validate_private_key_only`](super::super::portable::validate_private_key_only).
             pub fn decapsulate(
                 private_key: &dyn Keys,
                 ciphertext1: &Ciphertext1,
                 ciphertext2: &Ciphertext2,
-            ) -> MlKemSharedSecret {
+            ) -> Result<MlKemSharedSecret, Error> {
                 multiplexing::alloc::decapsulate::<
                     RANK,
                     SECRET_KEY_SIZE,
@@ -157,6 +181,8 @@ macro_rules! impl_incr_key_size {
         }
 
         /// An encoded, incremental key pair.
+        ///
+        /// [`decapsulate_incremental_key`] validates the key pair when it is used.
         pub struct KeyPairBytes {
             value: [u8; key_pair_len()]
         }
@@ -176,6 +202,8 @@ macro_rules! impl_incr_key_size {
         impl KeyPairBytes {
             /// Generate a new key pair.
             /// This uses unpacked keys and does not compress the keys.
+            ///
+            /// [`decapsulate_incremental_key`] validates the key pair when it is used.
             pub fn from_seed(mut randomness: [u8; KEY_GENERATION_SEED_SIZE]) -> Self {
                 let mut out = Self {
                     value: [0u8; key_pair_len()]
@@ -187,6 +215,8 @@ macro_rules! impl_incr_key_size {
 
             /// Generate a new key pair.
             /// This uses unpacked keys and does not compress the keys.
+            ///
+            /// [`decapsulate_incremental_key`] validates the key pair when it is used.
             #[cfg(all(not(eurydice), feature = "rand"))]
             pub fn generate(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
                 let mut randomness = libcrux_secrets::Zeroizing::new([0u8; KEY_GENERATION_SEED_SIZE]);
@@ -205,6 +235,9 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Get the PK1 bytes from the serialized key pair bytes
+            ///
+            /// A party that receives the public key has to validate both parts with
+            /// [`validate_pk`].
             pub fn pk1(&self) -> &[u8; pk1_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -212,6 +245,9 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Get the PK2 bytes from the serialized key pair bytes
+            ///
+            /// A party that receives the public key has to validate both parts with
+            /// [`validate_pk`].
             pub fn pk2(&self) -> &[u8; pk2_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -230,6 +266,8 @@ macro_rules! impl_incr_key_size {
         ///
         /// `key_pair.len()` must be of size `key_pair_len()`.
         /// The function returns an error if this is not the case.
+        ///
+        /// [`decapsulate_incremental_key`] validates the key pair when it is used.
         pub fn generate_key_pair(mut randomness: [u8; KEY_GENERATION_SEED_SIZE], key_pair: &mut [u8]) -> Result<(), Error> {
             let result = multiplexing::generate_keypair::<
                 RANK,
@@ -247,6 +285,9 @@ macro_rules! impl_incr_key_size {
         /// An encoded, compressed, incremental key pair.
         ///
         /// Layout: dk | (t | ⍴) | H(ek) | z
+        ///
+        /// [`decapsulate_compressed_key`] does not validate the key pair. If it is
+        /// stored where it could be modified, validate it as described there.
         pub struct KeyPairCompressedBytes {
             value: [u8; key_pair_compressed_len()]
         }
@@ -263,6 +304,8 @@ macro_rules! impl_incr_key_size {
         impl KeyPairCompressedBytes {
             /// Generate a new key pair.
             /// This uses unpacked keys and does not compress the keys.
+            ///
+            /// [`decapsulate_compressed_key`] does not validate the key pair; see there.
             pub fn from_seed(mut randomness: [u8; KEY_GENERATION_SEED_SIZE]) -> Self {
                 let mut out = Self {
                     value: [0u8; key_pair_compressed_len()]
@@ -274,6 +317,8 @@ macro_rules! impl_incr_key_size {
 
             /// Generate a new key pair.
             /// This uses unpacked keys and does not compress the keys.
+            ///
+            /// [`decapsulate_compressed_key`] does not validate the key pair; see there.
             #[cfg(all(not(eurydice), feature = "rand"))]
             pub fn generate(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
                 let mut randomness = libcrux_secrets::Zeroizing::new([0u8; KEY_GENERATION_SEED_SIZE]);
@@ -292,6 +337,9 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Get the PK1 bytes from the serialized key pair bytes
+            ///
+            /// A party that receives the public key has to validate both parts with
+            /// [`validate_pk`].
             pub fn pk1(&self) -> &[u8; pk1_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -300,6 +348,9 @@ macro_rules! impl_incr_key_size {
             }
 
             /// Get the PK2 bytes from the serialized key pair bytes
+            ///
+            /// A party that receives the public key has to validate both parts with
+            /// [`validate_pk`].
             pub fn pk2(&self) -> &[u8; pk2_len()] {
                 // The unwrap here is ok because that's exactly what we take
                 // and we know that `self.value` is long enough.
@@ -321,6 +372,9 @@ macro_rules! impl_incr_key_size {
 
         /// Generate a key pair and write it into `key_pair`.
         /// This compresses the keys.
+        ///
+        /// [`decapsulate_compressed_key`] does not validate the key pair. If it is
+        /// stored where it could be modified, validate it as described there.
         pub fn generate_key_pair_compressed(mut randomness: [u8; KEY_GENERATION_SEED_SIZE], key_pair: &mut [u8; COMPRESSED_KEYPAIR_LEN]) {
             multiplexing::generate_keypair_compressed::<
                 RANK,
@@ -337,6 +391,9 @@ macro_rules! impl_incr_key_size {
         }
 
         /// Get the PK1 bytes from the serialized key pair bytes
+        ///
+        /// A party that receives the public key has to validate both parts with
+        /// [`validate_pk`].
         pub fn pk1(
             keypair: &[u8; key_pair_len()],
         ) -> &[u8] {
@@ -344,6 +401,9 @@ macro_rules! impl_incr_key_size {
         }
 
         /// Get the PK2 bytes from the serialized key pair bytes
+        ///
+        /// A party that receives the public key has to validate both parts with
+        /// [`validate_pk`].
         pub fn pk2(
             keypair: &[u8; key_pair_len()],
         ) -> &[u8] {
@@ -351,6 +411,15 @@ macro_rules! impl_incr_key_size {
         }
 
         /// Validate that the two parts `pk1` and `pk2` are consistent.
+        ///
+        /// This checks that the hash in `pk1` is the hash of the public key
+        /// `pk2 || seed`, and that every coefficient of `pk2` is less than q (the
+        /// modulus check of FIPS 203, 7.2). [`Error::InvalidPublicKey`] is returned
+        /// if either check fails.
+        ///
+        /// Validate a public key from another party with this before using a shared
+        /// secret from [`encapsulate1`]: neither [`encapsulate1`] nor [`encapsulate2`]
+        /// checks that `pk1` and `pk2` belong together.
         pub fn validate_pk(
             pk1: &PublicKey1,
             pk2: &[u8],
@@ -359,6 +428,9 @@ macro_rules! impl_incr_key_size {
         }
 
         /// Validate that the two parts `pk1` and `pk2` are consistent.
+        ///
+        /// This performs the same checks as [`validate_pk`], and also returns
+        /// [`Error::InvalidInputLength`] if `pk1` or `pk2` does not have the right length.
         pub fn validate_pk_bytes(
             pk1: &[u8],
             pk2: &[u8],
@@ -370,6 +442,10 @@ macro_rules! impl_incr_key_size {
         ///
         /// Returns an [`Error`] if the provided input or output don't have
         /// the appropriate sizes.
+        ///
+        /// # Key validation
+        ///
+        /// Use [`validate_pk`] to validate `pk1` before using the shared secret.
         pub fn encapsulate1(
             pk1: &[u8],
             mut randomness: [u8; SHARED_SECRET_SIZE],
@@ -406,6 +482,10 @@ macro_rules! impl_incr_key_size {
             ///
             /// Returns an [`Error`] if the provided input or output don't have
             /// the appropriate sizes.
+            ///
+            /// # Key validation
+            ///
+            /// Use [`validate_pk`](super::validate_pk) to validate `pk1` before using the shared secret.
             pub fn encapsulate1(
                 pk1: &[u8],
                 rng: &mut impl ::rand::TryCryptoRng,
@@ -432,14 +512,34 @@ macro_rules! impl_incr_key_size {
 
         /// Encapsulate the second part of the ciphertext.
         ///
-        /// The second part of the public key is passed in as byte slice.
-        /// [`Error::InvalidInputLength`] is returned if `public_key_part` is too
-        /// short.
-        pub fn encapsulate2(state: &[u8; encaps_state_len()], public_key_part: &[u8; pk2_len()]) -> Ciphertext2 {
+        /// [`Error::InvalidState`] is returned if one of the coefficients of `state`
+        /// is outside the range [`encapsulate1`] writes.
+        /// [`Error::InvalidPublicKey`] is returned if a coefficient of
+        /// `public_key_part` is not less than q.
+        ///
+        /// # Key validation
+        ///
+        /// This performs the modulus check of FIPS 203, 7.2 on `public_key_part`, but does
+        /// not check that it belongs to the `pk1` passed to [`encapsulate1`]. Use
+        /// [`validate_pk`] for that.
+        pub fn encapsulate2(state: &[u8; encaps_state_len()], public_key_part: &[u8; pk2_len()]) -> Result<Ciphertext2, Error> {
             multiplexing::encapsulate2::<RANK, RANKED_BYTES_PER_RING_ELEMENT, C2_SIZE, VECTOR_V_COMPRESSION_FACTOR, {encaps_state_len()}>(state, public_key_part)
         }
 
         /// Decapsulate incremental ciphertexts.
+        ///
+        /// [`Error::InvalidInputLength`] is returned if `private_key` is too short,
+        /// [`Error::InvalidPublicKey`] if a coefficient of its `pk2` is not less than q,
+        /// and [`Error::InvalidKeyPair`] if a coefficient of its secret key or matrix is
+        /// outside the range key generation writes, or if its public key hash is not
+        /// the hash of its public key (the hash check of FIPS 203, 7.3).
+        ///
+        /// # Key validation
+        ///
+        /// No separate validation is needed: this performs the checks above on every
+        /// call. It does not check that the matrix was sampled from the seed, or that
+        /// the secret key belongs to the public key. These only fail to hold for a key
+        /// pair that was modified after key generation.
         pub fn decapsulate_incremental_key(
             private_key: &[u8],
             ciphertext1: &Ciphertext1,
@@ -467,6 +567,14 @@ macro_rules! impl_incr_key_size {
         }
 
         /// Decapsulate incremental ciphertexts.
+        ///
+        /// # Key validation
+        ///
+        /// `private_key` is not validated. It has the layout of an ML-KEM private key,
+        /// so the hash check of FIPS 203, 7.3 can be performed separately with
+        /// [`validate_private_key_only`](super::portable::validate_private_key_only),
+        /// once for each key. This is needed if the key comes from storage that
+        /// could have been modified.
         pub fn decapsulate_compressed_key(
             private_key: &[u8; SECRET_KEY_SIZE],
             ciphertext1: &Ciphertext1,
@@ -500,22 +608,23 @@ macro_rules! impl_incr_platform {
     ($vector:path, $hash:path $(, $unsafe:ident)? $(, #[$meta:meta])*) => {
         /// Downcast [`Keys`] to a platform dependent [`MlKemKeyPairUnpacked`].
         ///
-        /// **PANICS** is the cast fails
+        /// Returns `None` if the keys are for a different parameter set.
         #[cfg(feature = "alloc")]
         pub(super) fn as_keypair<const K: usize>(
             k: &dyn core::any::Any,
-        ) -> &MlKemKeyPairUnpacked<K, $vector> {
-            k.downcast_ref().unwrap()
+        ) -> Option<&MlKemKeyPairUnpacked<K, $vector>> {
+            k.downcast_ref()
         }
 
         /// Downcast [`State`] to a  platform dependent [`EncapsState`].
         ///
-        /// **PANICS** is the cast fails
+        /// Returns `None` if the state is for a different parameter set.
         #[cfg(feature = "alloc")]
-        pub(super) fn as_state<const K: usize>(s: &dyn core::any::Any) -> &EncapsState<K, $vector> {
-            s.downcast_ref().unwrap()
+        pub(super) fn as_state<const K: usize>(s: &dyn core::any::Any) -> Option<&EncapsState<K, $vector>> {
+            s.downcast_ref()
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn generate_keypair<
             const K: usize,
@@ -616,6 +725,7 @@ macro_rules! impl_incr_platform {
             super::validate_pk_bytes::<K, PK_LEN, $hash, $vector>(pk1, pk2)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate1<
             const K: usize,
@@ -682,6 +792,7 @@ macro_rules! impl_incr_platform {
             >(public_key_part, randomness, state, shared_secret)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn encapsulate2<
             const K: usize,
@@ -708,7 +819,7 @@ macro_rules! impl_incr_platform {
         >(
             state: &[u8; STATE_LEN],
             public_key_part: &PublicKey2<PK2_LEN>,
-        ) -> Ciphertext2<C2_SIZE> {
+        ) -> Result<Ciphertext2<C2_SIZE>, Error> {
             super::encapsulate2_serialized::<
                 K,
                 PK2_LEN,
@@ -719,6 +830,7 @@ macro_rules! impl_incr_platform {
             >(state, public_key_part)
         }
 
+        #[cfg(feature = "alloc")]
         $(#[$meta])*
         pub(crate) $($unsafe)? fn decapsulate<
             const K: usize,

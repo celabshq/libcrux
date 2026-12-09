@@ -368,3 +368,32 @@ pub(crate) fn decompress_ciphertext_coefficient<const COEFFICIENT_BITS: i32>(
 
     a
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FIPS 203 `Compress_d(x) = round(2^d / q * x) mod 2^d`, for every field element.
+    #[test]
+    fn compress_ciphertext_coefficient_every_field_element() {
+        for bits in [4u8, 5, 10, 11] {
+            for fe in 0..3329u32 {
+                let expected = (((fe << bits) * 2 + 3329) / (2 * 3329)) % (1 << bits);
+                let got =
+                    compress_ciphertext_coefficient(bits, (fe as u16).classify()).declassify();
+                assert_eq!(got as u32, expected, "bits {bits}, fe {fe}");
+            }
+        }
+    }
+
+    #[test]
+    fn compress_message_coefficient_every_field_element() {
+        for fe in 0..3329u16 {
+            let expected = (833..=2496).contains(&fe) as u8;
+            assert_eq!(
+                compress_message_coefficient(fe.classify()).declassify(),
+                expected
+            );
+        }
+    }
+}

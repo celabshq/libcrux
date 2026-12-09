@@ -5,10 +5,13 @@ use libcrux_secrets::Zeroize;
 use ind_cpa::unpacked::IndCpaPublicKeyUnpacked;
 
 use super::*;
+#[cfg(feature = "alloc")]
+use crate::constants::BYTES_PER_RING_ELEMENT;
 use crate::{
     ind_cca::unpacked::MlKemKeyPairUnpacked,
     ind_cpa::{deserialize_vector, serialize_vector},
     polynomial::{vec_from_bytes, vec_to_bytes},
+    vector::FIELD_MODULUS,
 };
 
 /// Errors
@@ -20,32 +23,98 @@ pub enum Error {
     /// Invalid output byte length
     InvalidOutputLength,
 
-    /// The public key is not consistent.
+    /// The public key is not consistent, or a coefficient of `pk2` is not
+    /// less than q.
     InvalidPublicKey,
 
     /// Insufficient randomness.
     InsufficientRandomness,
+
+    /// The encapsulation state belongs to a different parameter set, or a
+    /// serialized state has coefficients outside the range that `encapsulate1`
+    /// writes.
+    InvalidState,
+
+    /// The key pair belongs to a different parameter set, or a serialized key
+    /// pair has secret key or matrix coefficients outside the range that key
+    /// generation writes, or its public key hash is not the hash of its
+    /// public key.
+    InvalidKeyPair,
+}
+
+/// The largest absolute value of a coefficient after Barrett reduction:
+/// `secret_as_ntt` and `r_as_ntt` are written with coefficients in
+/// `[-FIELD_ELEMENT_BOUND, FIELD_ELEMENT_BOUND]`.
+const FIELD_ELEMENT_BOUND: i16 = FIELD_MODULUS - 1;
+
+/// The bound 𝜂₂ of the centered binomial distribution `error2` is sampled from.
+/// It is 2 for all ML-KEM parameter sets (FIPS 203, Table 2).
+const ETA2: i16 = 2;
+
+/// The serialized public key `ek = pk2 || seed`.
+#[inline(always)]
+pub(super) fn public_key<const PK_LEN: usize>(seed: &[u8], pk2: &[u8]) -> [u8; PK_LEN] {
+    let mut pk = [0u8; PK_LEN];
+    pk[..pk2.len()].copy_from_slice(pk2);
+    pk[pk2.len()..].copy_from_slice(seed);
+    pk
+}
+
+/// Whether every little-endian `i16` in `bytes` lies in `[min, max]`.
+///
+/// We hope for constant-time codegen here, since the coefficients
+/// checked with this are secret.
+#[inline(always)]
+fn i16s_in_range(bytes: &[u8], min: i16, max: i16) -> bool {
+    let mut out_of_range = 0u32;
+    for c in bytes.chunks_exact(2) {
+        let x = i16::from_le_bytes([c[0], c[1]]) as i32;
+        // One of the two differences is negative iff `x` is out of range,
+        // which sets bit 31.
+        out_of_range |= ((x - min as i32) | (max as i32 - x)) as u32;
+    }
+    out_of_range >> 31 == 0
+}
+
+/// Whether every 12-bit coefficient in the `ByteEncode_12` encoding `bytes`
+/// is less than q, i.e. whether `bytes` is a canonical encoding.
+///
+/// The public key is not secret, so this need not run in constant time.
+#[inline(always)]
+fn coefficients_below_q(bytes: &[u8]) -> bool {
+    let q = FIELD_MODULUS as u16;
+    bytes.chunks_exact(3).all(|b| {
+        let (b0, b1, b2) = (b[0] as u16, b[1] as u16, b[2] as u16);
+        let c0 = b0 | ((b1 & 0x0f) << 8);
+        let c1 = (b1 >> 4) | (b2 << 4);
+        c0 < q && c1 < q
+    })
 }
 
 /// Incremental trait for unpacked key pairs.
 //<const K: usize, Vector: Operations>
+#[cfg(feature = "alloc")]
 pub trait IncrementalKeyPair {
     /// Get the [`PublicKey1`] from this key pair as bytes.
     ///
     /// The output `bytes` have to be at least 64 bytes long.
+    ///
+    /// A party that receives the public key has to validate both parts with
+    /// `validate_pk`.
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 
     /// Get the [`PublicKey2`] from this key pair as bytes.
     ///
-    /// The output `bytes` have to be at least K * 16 * 32 bytes long.
+    /// The output `bytes` have to be at least K * 12 * 32 bytes long.
     ///
-    /// **PANICS:** if the output `bytes` are too short.
-    fn pk2_bytes(&self, bytes: &mut [u8]);
+    /// A party that receives the public key has to validate both parts with
+    /// `validate_pk`.
+    fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error>;
 }
 
+#[cfg(feature = "alloc")]
 impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpacked<K, Vector> {
     fn pk1_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(bytes.len() >= 64);
         if bytes.len() < 64 {
             return Err(Error::InvalidOutputLength);
         }
@@ -56,12 +125,29 @@ impl<const K: usize, Vector: Operations> IncrementalKeyPair for MlKemKeyPairUnpa
         Ok(())
     }
 
-    fn pk2_bytes(&self, bytes: &mut [u8]) {
-        serialize_vector(&self.public_key.ind_cpa_public_key.t_as_ntt, bytes);
+    fn pk2_bytes(&self, bytes: &mut [u8]) -> Result<(), Error> {
+        let len = K * BYTES_PER_RING_ELEMENT;
+        if bytes.len() < len {
+            return Err(Error::InvalidOutputLength);
+        }
+
+        serialize_vector(
+            &self.public_key.ind_cpa_public_key.t_as_ntt,
+            &mut bytes[..len],
+        );
+
+        Ok(())
     }
 }
 
-/// The incremental public key that allows generating [`Ciphertext1`].
+/// The incremental public key that allows generating `Ciphertext1`.
+///
+/// # Key validation
+///
+/// `PublicKey1` is not guaranteed to be valid since it cannot be
+///  checked without [`PublicKey2`]. Validate a public key from
+///  another party with `validate_pk` before using a shared secret
+///  from `encapsulate1`.
 #[derive(Default)]
 pub struct PublicKey1 {
     pub(super) seed: [u8; 32],
@@ -75,6 +161,10 @@ impl PublicKey1 {
     }
 }
 
+/// Read a [`PublicKey1`] from the first 64 bytes of `value`.
+///
+/// Returns [`Error::InvalidInputLength`] if `value` is shorter. The key is not
+/// validated; see [`PublicKey1`].
 impl TryFrom<&[u8]> for PublicKey1 {
     type Error = Error;
 
@@ -91,6 +181,9 @@ impl TryFrom<&[u8]> for PublicKey1 {
     }
 }
 
+/// Read a [`PublicKey1`] from `value`.
+///
+/// The key is not validated; see [`PublicKey1`].
 impl From<&[u8; 64]> for PublicKey1 {
     fn from(value: &[u8; 64]) -> Self {
         let mut seed = [0u8; 32];
@@ -101,9 +194,16 @@ impl From<&[u8; 64]> for PublicKey1 {
     }
 }
 
-/// The incremental public key that allows generating [`Ciphertext2`].
+/// The incremental public key that allows generating `Ciphertext2`.
 ///
 /// This public key is serialized to safe bytes on the wire.
+///
+/// # Key validation
+///
+/// Building a `PublicKey2` from bytes performs the modulus check of FIPS 203,
+/// 7.2, but does not check that it belongs to a [`PublicKey1`]. Validate a
+/// public key from another party with `validate_pk` before using a shared
+/// secret from `encapsulate1`.
 #[repr(transparent)]
 pub struct PublicKey2<const LEN: usize> {
     pub(super) t_as_ntt: [u8; LEN],
@@ -116,6 +216,9 @@ impl<const LEN: usize> PublicKey2<LEN> {
     }
 
     /// Deserialize the public key.
+    ///
+    /// Every way to build a [`PublicKey2`] checks that its coefficients are
+    /// less than q.
     pub(crate) fn deserialize<const K: usize, Vector: Operations>(
         &self,
     ) -> [PolynomialRingElement<Vector>; K] {
@@ -203,7 +306,6 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
 
     /// Get the state as bytes
     pub fn to_bytes(self, state: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(state.len() >= Self::num_bytes());
         if state.len() < Self::num_bytes() {
             return Err(Error::InvalidOutputLength);
         }
@@ -220,11 +322,24 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
         Ok(())
     }
 
-    /// Build a state from bytes
+    /// Build a state from bytes.
+    ///
+    /// Returns [`Error::InvalidState`] if a coefficient is outside the range
+    /// that [`Self::to_bytes`] writes for a state from `encapsulate1`:
+    /// `[-3328, 3328]` for `r_as_ntt` and `[-𝜂₂, 𝜂₂]` for `error2`.
     pub fn try_from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        debug_assert!(bytes.len() >= Self::num_bytes());
         if bytes.len() < Self::num_bytes() {
             return Err(Error::InvalidInputLength);
+        }
+
+        // Check both before failing, so that the code does not branch on which
+        // of them is out of range.
+        let r_len = vec_len_bytes::<K, Vector>();
+        let e2_len = PolynomialRingElement::<Vector>::num_bytes();
+        let r_valid = i16s_in_range(&bytes[..r_len], -FIELD_ELEMENT_BOUND, FIELD_ELEMENT_BOUND);
+        let e2_valid = i16s_in_range(&bytes[r_len..r_len + e2_len], -ETA2, ETA2);
+        if !(r_valid & e2_valid) {
+            return Err(Error::InvalidState);
         }
 
         // Deserialize into r_as_ntt directly to avoid some intermediate copies
@@ -249,17 +364,15 @@ impl<const K: usize, Vector: Operations> EncapsState<K, Vector> {
 
         Ok(state)
     }
-
-    /// Build a state from bytes
-    pub fn from_bytes<const STATE_LEN: usize>(bytes: &[u8; STATE_LEN]) -> Self {
-        // Unwrapping here is safe because we know it's the correct size.
-        Self::try_from_bytes(bytes).unwrap()
-    }
 }
 
 // === Implementations
 
 /// Convert [`MlKemPublicKeyUnpacked`] to a [`PublicKey1`]
+///
+/// If the unpacked public key was built from another party's public key,
+/// validate that key before unpacking it, as for the non-incremental API
+/// (`validate_public_key`).
 impl<const K: usize, Vector: Operations> From<&MlKemPublicKeyUnpacked<K, Vector>> for PublicKey1 {
     fn from(pk: &MlKemPublicKeyUnpacked<K, Vector>) -> Self {
         Self {
@@ -270,6 +383,10 @@ impl<const K: usize, Vector: Operations> From<&MlKemPublicKeyUnpacked<K, Vector>
 }
 
 /// Convert [`MlKemPublicKeyUnpacked`] to a [`PublicKey2`].
+///
+/// If the unpacked public key was built from another party's public key,
+/// validate that key before unpacking it, as for the non-incremental API
+/// (`validate_public_key`).
 impl<const K: usize, const LEN: usize, Vector: Operations> From<&MlKemPublicKeyUnpacked<K, Vector>>
     for PublicKey2<LEN>
 {
@@ -283,6 +400,13 @@ impl<const K: usize, const LEN: usize, Vector: Operations> From<&MlKemPublicKeyU
 }
 
 /// Convert a byte slice `&[u8]` to a [`PublicKey2`].
+///
+/// Returns [`Error::InvalidInputLength`] if `value` is shorter than `LEN`, and
+/// [`Error::InvalidPublicKey`] if a coefficient is not less than q (the
+/// modulus check of FIPS 203, Section 7.2).
+///
+/// This does not check that the key belongs to a [`PublicKey1`]; see
+/// [`PublicKey2`].
 impl<const LEN: usize> TryFrom<&[u8]> for PublicKey2<LEN> {
     type Error = Error;
 
@@ -293,16 +417,10 @@ impl<const LEN: usize> TryFrom<&[u8]> for PublicKey2<LEN> {
 
         let mut t_as_ntt = [0u8; LEN];
         t_as_ntt.copy_from_slice(&value[0..LEN]);
+        if !coefficients_below_q(&t_as_ntt) {
+            return Err(Error::InvalidPublicKey);
+        }
         Ok(Self { t_as_ntt })
-    }
-}
-
-/// Convert bytes `&[u8; LEN]` to a [`PublicKey2`].
-impl<const LEN: usize> From<&[u8; LEN]> for PublicKey2<LEN> {
-    fn from(value: &[u8; LEN]) -> Self {
-        let mut t_as_ntt = [0u8; LEN];
-        t_as_ntt.copy_from_slice(&value[0..LEN]);
-        Self { t_as_ntt }
     }
 }
 
@@ -359,7 +477,6 @@ fn write(out: &mut [u8], value: &[u8], offset: &mut usize) {
 impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LEN, Vector> {
     /// Get [`PublicKey1`] as bytes.
     pub fn pk1_bytes(&self, pk1: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(pk1.len() >= PublicKey1::len());
         if pk1.len() < PublicKey1::len() {
             return Err(Error::InvalidOutputLength);
         }
@@ -394,9 +511,8 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
     ///
     /// `key` must be at least of length `num_bytes()`
     pub fn to_bytes(&self, key: &mut [u8]) -> Result<(), Error> {
-        debug_assert!(key.len() >= Self::num_bytes());
         if key.len() < Self::num_bytes() {
-            return Err(Error::InvalidInputLength);
+            return Err(Error::InvalidOutputLength);
         }
 
         let mut offset = 0;
@@ -451,9 +567,16 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
 
     /// Read a key pair from the `key` bytes.
     ///
-    /// `key` must be at least of length `num_bytes()`
-    pub fn from_bytes(key: &[u8]) -> Result<Self, Error> {
-        debug_assert!(key.len() >= Self::num_bytes());
+    /// `key` must be at least of length `num_bytes()`.
+    ///
+    /// Returns [`Error::InvalidPublicKey`] if a coefficient of `pk2` is not less
+    /// than q, and [`Error::InvalidKeyPair`] if a coefficient is outside the
+    /// range that key generation writes (`[-3328, 3328]` for the secret key and
+    /// `[0, 3328]` for the matrix), or if the hash in `pk1` is not `H(ek)` for
+    /// the public key `ek = pk2 || seed` (the hash check of FIPS 203, 7.3).
+    pub(crate) fn from_bytes<const PK_LEN: usize, Hasher: Hash<K>>(
+        key: &[u8],
+    ) -> Result<Self, Error> {
         if key.len() < Self::num_bytes() {
             return Err(Error::InvalidInputLength);
         }
@@ -465,6 +588,25 @@ impl<const K: usize, const PK2_LEN: usize, Vector: Operations> KeyPair<K, PK2_LE
         // PK2
         let pk2 = PublicKey2::try_from(&key[offset..])?;
         offset += PublicKey2::<PK2_LEN>::len();
+
+        // Check both before failing, so that the code does not branch on which
+        // of them is out of range.
+        let vec_len = vec_len_bytes::<K, Vector>();
+        let sk_bytes = &key[offset..offset + vec_len];
+        let matrix_offset = offset + vec_len + 32;
+        let matrix_bytes = &key[matrix_offset..matrix_offset + K * vec_len];
+        let sk_valid = i16s_in_range(sk_bytes, -FIELD_ELEMENT_BOUND, FIELD_ELEMENT_BOUND);
+        let matrix_valid = i16s_in_range(matrix_bytes, 0, FIELD_ELEMENT_BOUND);
+        if !(sk_valid & matrix_valid) {
+            return Err(Error::InvalidKeyPair);
+        }
+
+        // Hash check (FIPS 203, 7.3): the hash in `pk1` must be the hash of
+        // the public key. Both are public, so this does not need to be
+        // constant time.
+        if Hasher::H(&public_key::<PK_LEN>(&pk1.seed, &pk2.t_as_ntt)) != pk1.hash {
+            return Err(Error::InvalidKeyPair);
+        }
 
         // SK
         let implicit_rejection_value = [0u8; 32];

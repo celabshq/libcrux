@@ -74,7 +74,6 @@ members = [
     "libcrux-kem",
     "libcrux-ml-dsa",
     "libcrux-ml-kem",
-    "libcrux-ml-kem/fuzz",
     "libcrux-psq",
     "libcrux-psq/fuzz",
     "traits",
