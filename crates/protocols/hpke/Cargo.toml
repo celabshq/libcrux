@@ -74,7 +74,7 @@ hpke-rs-libcrux.workspace = true
 rand = { version = "0.10", features = ["sys_rng"] }
 rand_chacha = "0.10"
 log = "0.4"
-pretty_env_logger = "0.5"
+pretty_env_logger = "0.6"
 criterion = { version = "0.8", features = ["html_reports"] }
 
 [[bench]]
