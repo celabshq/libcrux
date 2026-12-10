@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, wire) Initiators restore their state when reading a response fails, so a valid response can still be processed afterwards.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Initiator rejects response under different ciphersuite than first message. 
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Serialized protocol version with `Session`s and check on deserialization; Increase public key binder length to 16 bytes (was 8).
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) The `nonce-control` feature is replaced by a separate channel type: `Session::nonce_controlled_channel` returns a `NonceControlledTransport`, whose `write_message` / `read_message` (and `*_external_encoding`) take the AEAD nonce for each message. `Transport` no longer has `set_sender_nonce` / `set_receiver_nonce` / `sender_nonce` / `receiver_nonce`. The wire format is unchanged, and the two channel types interoperate.
 
 ## [0.0.13] (2026-12-09)
 

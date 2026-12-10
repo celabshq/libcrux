@@ -11,7 +11,10 @@ use session_key::{derive_session_key, SessionKey, SESSION_ID_LENGTH};
 use tls_codec::{
     Deserialize, Serialize, SerializeBytes, Size, TlsDeserialize, TlsSerialize, TlsSize,
 };
-pub use transport::Transport;
+pub use transport::{NonceControlledTransport, Transport};
+
+/// Length of the AEAD nonces of a [`NonceControlledTransport`] in bytes.
+pub use crate::aead::NONCE_LEN;
 
 use crate::{
     aead::{AEADError, AEADKeyNonce, AeadType},
@@ -459,6 +462,24 @@ impl Session {
     /// long-term session key.
     pub fn transport_channel(&mut self) -> Result<Transport, SessionError> {
         let channel = Transport::new(self, matches!(self.principal, SessionPrincipal::Initiator))?;
+        self.channel_counter = self
+            .channel_counter
+            .checked_add(1)
+            .ok_or(SessionError::ReachedMaxChannels)?;
+        Ok(channel)
+    }
+
+    /// Derive a new secure transport channel whose AEAD nonces are chosen
+    /// by the caller, see [`NonceControlledTransport`].
+    ///
+    /// Channels of both kinds are derived from the same channel counter, so
+    /// a [`NonceControlledTransport`] interoperates with a [`Transport`]
+    /// that the peer derived as the same channel.
+    pub fn nonce_controlled_channel(&mut self) -> Result<NonceControlledTransport, SessionError> {
+        let channel = NonceControlledTransport::new(
+            self,
+            matches!(self.principal, SessionPrincipal::Initiator),
+        )?;
         self.channel_counter = self
             .channel_counter
             .checked_add(1)
