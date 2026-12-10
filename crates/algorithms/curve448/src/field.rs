@@ -3,7 +3,7 @@
 //! Elements are 8 limbs of 56 bits, little endian. Functions return limbs
 //! `<= 2^56` and accept inputs with limbs `< 2^57` ("loose").
 
-pub(crate) type Fe = [u64; 8];
+pub type Fe = [u64; 8];
 
 /// 2^56 - 1.
 const MASK: u64 = 72057594037927935;
@@ -21,10 +21,10 @@ const FOUR_P: Fe = [
     288230376151711740,
 ];
 
-pub(crate) const ONE: Fe = [1, 0, 0, 0, 0, 0, 0, 0];
-pub(crate) const ZERO: Fe = [0, 0, 0, 0, 0, 0, 0, 0];
+pub const ONE: Fe = [1, 0, 0, 0, 0, 0, 0, 0];
+pub const ZERO: Fe = [0, 0, 0, 0, 0, 0, 0, 0];
 
-pub(crate) fn fe_from_bytes(b: &[u8; 56]) -> Fe {
+pub fn fe_from_bytes(b: &[u8; 56]) -> Fe {
     let mut r = [0u64; 8];
     for i in 0..8 {
         let mut v = 0u64;
@@ -49,7 +49,7 @@ fn carry_pass(a: &Fe) -> (Fe, u64) {
 }
 
 /// Weak reduction: limbs `<= 2^56` afterwards.
-pub(crate) fn fe_carry(a: &Fe) -> Fe {
+pub fn fe_carry(a: &Fe) -> Fe {
     // 2^448 = 2^224 + 1 (mod p)
     let (mut r, c) = carry_pass(a);
     r[0] += c;
@@ -60,7 +60,7 @@ pub(crate) fn fe_carry(a: &Fe) -> Fe {
     r
 }
 
-pub(crate) fn fe_add(a: &Fe, b: &Fe) -> Fe {
+pub fn fe_add(a: &Fe, b: &Fe) -> Fe {
     let mut r = [0u64; 8];
     for i in 0..8 {
         r[i] = a[i] + b[i];
@@ -68,7 +68,7 @@ pub(crate) fn fe_add(a: &Fe, b: &Fe) -> Fe {
     fe_carry(&r)
 }
 
-pub(crate) fn fe_sub(a: &Fe, b: &Fe) -> Fe {
+pub fn fe_sub(a: &Fe, b: &Fe) -> Fe {
     let mut r = [0u64; 8];
     for i in 0..8 {
         r[i] = a[i] + FOUR_P[i] - b[i];
@@ -127,21 +127,21 @@ fn mul_carry(t: &[u128; 15]) -> Fe {
     r
 }
 
-pub(crate) fn fe_mul(a: &Fe, b: &Fe) -> Fe {
+pub fn fe_mul(a: &Fe, b: &Fe) -> Fe {
     mul_carry(&mul_fold(&mul_acc(a, b)))
 }
 
-pub(crate) fn fe_sqr(a: &Fe) -> Fe {
+pub fn fe_sqr(a: &Fe) -> Fe {
     fe_mul(a, a)
 }
 
-pub(crate) fn fe_mul_small(a: &Fe, n: u64) -> Fe {
+pub fn fe_mul_small(a: &Fe, n: u64) -> Fe {
     let k = [n & MASK, 0, 0, 0, 0, 0, 0, 0];
     fe_mul(a, &k)
 }
 
 /// Swap `a` and `b` iff `swap == 1`, in constant time.
-pub(crate) fn fe_cswap(swap: u64, a: &Fe, b: &Fe) -> (Fe, Fe) {
+pub fn fe_cswap(swap: u64, a: &Fe, b: &Fe) -> (Fe, Fe) {
     let mask = 0u64.wrapping_sub(swap);
     let mut a = *a;
     let mut b = *b;
@@ -155,7 +155,7 @@ pub(crate) fn fe_cswap(swap: u64, a: &Fe, b: &Fe) -> (Fe, Fe) {
 
 /// a^(p-2). The exponent is public, so branching on its bits is fine.
 #[allow(clippy::manual_range_contains)]
-pub(crate) fn fe_inv(a: &Fe) -> Fe {
+pub fn fe_inv(a: &Fe) -> Fe {
     // p - 2 = [223 ones][0][222 ones][0][1], from the top bit down.
     let mut r = ONE;
     for s in 0..448usize {
@@ -169,7 +169,7 @@ pub(crate) fn fe_inv(a: &Fe) -> Fe {
 }
 
 /// Fully reduce and serialise to the canonical little-endian encoding.
-pub(crate) fn fe_to_bytes(a: &Fe) -> [u8; 56] {
+pub fn fe_to_bytes(a: &Fe) -> [u8; 56] {
     let mut v = fe_carry(a);
     // Make limbs strictly < 2^56 and value < 2^448.
     for _ in 0..3usize {

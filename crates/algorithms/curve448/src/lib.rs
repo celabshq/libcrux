@@ -6,8 +6,12 @@
 #![no_std]
 #![allow(clippy::needless_range_loop)]
 
-mod field;
+#[doc(hidden)]
+pub mod field;
 mod ladder;
+#[cfg(feature = "scalar")]
+#[doc(hidden)]
+pub mod scalar;
 
 /// ECDH API traits.
 pub mod ecdh_api;

@@ -43,6 +43,7 @@ members = [
     "crates/algorithms/ecdsa",
     "crates/algorithms/ecdsa/fuzz",
     "crates/algorithms/ed25519",
+    "crates/algorithms/ed448",
     "crates/algorithms/hkdf",
     "crates/algorithms/hmac",
     "crates/algorithms/hmac-drbg",
@@ -112,6 +113,7 @@ libcrux-blake2 = { version = "=0.0.11", path = "crates/algorithms/blake2" }
 libcrux-chacha20poly1305 = { version = "=0.0.12", path = "crates/algorithms/chacha20poly1305" }
 libcrux-poly1305 = { version = "=0.0.9", path = "crates/algorithms/poly1305" }
 libcrux-ed25519 = { version = "=0.0.12", path = "crates/algorithms/ed25519" }
+libcrux-ed448 = { version = "=0.0.1", path = "crates/algorithms/ed448", default-features = false }
 libcrux-hacl-rs = { version = "=0.0.8", path = "crates/utils/hacl-rs" }
 libcrux-hkdf = { version = "=0.0.11", path = "crates/algorithms/hkdf" }
 libcrux-hmac = { version = "=0.0.11", path = "crates/algorithms/hmac" }

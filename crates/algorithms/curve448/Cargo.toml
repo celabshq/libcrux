@@ -15,6 +15,9 @@ libcrux-traits.workspace = true
 libcrux-secrets.workspace = true
 
 [features]
+# Arithmetic modulo the prime-order subgroup order L (used by libcrux-ed448)
+scalar = []
+
 # Checking secret independence
 check-secret-independence = [
     "libcrux-secrets/check-secret-independence",
