@@ -1,0 +1,140 @@
+(* PSQ registration (DH auth) — TRANSCRIPT BINDING of the values both sides
+   must agree on: the ciphersuite, the responder PQ KEM key, and both AADs;
+   plus protocol-version enforcement. Against the EXTRACTED libcrux-psq model.
+   Shared setup/roles/aliases/nounif: -lib psq_reg_lib.pvl.
+
+   ACTIVE attacker. Beyond the usual network control the attacker also picks
+   - the PQ KEM key the initiator is configured with (a substituted /
+     misconfigured key, `in(c, pqek_X)`), and
+   - the ciphersuite the responder works with: the honest PQ suite, or the
+     non-PQ one (the outcome of coerce_compatible after the attacker rewrote
+     the ciphersuite name on the wire to downgrade the handshake).
+   Both are hashed into tx0 (-> K_0 -> everything), so a responder acceptance
+   must come with an initiator that used exactly the values the responder
+   uses; any mismatch makes K_0 differ and the outer AEAD decryption fail.
+
+   BindingAgreement   A responder acceptance (with the responder's own ciphersuite,
+        PQ key and the AADs it received) agrees with an honest initiator that
+        used the same K_1, ciphersuite, PQ key and AADs.        Expected: true
+   NoPQKeySwap        Specialisation: a responder never accepts if the initiator
+        encapsulated to a PQ key other than the responder's own (i.e. the PQ
+        key really is bound).                                    Expected: true
+   NoDowngrade        A responder working under the non-PQ ciphersuite never
+        accepts the PQ initiator's message 1.                    Expected: true
+   VersionEnforced    The full read path (read_message_contents) only accepts a
+        message whose wire version equals PROTOCOL_VERSION (attacker may rewrite
+        the version byte freely).                                Expected: true
+
+   WHAT THESE QUERIES DO AND DO NOT SHOW (checked by mutation testing)
+   - VersionEnforced fails if the responder's `check_version` is removed: it
+     tests the version check.
+   - BindingAgreement / NoPQKeySwap / NoDowngrade are end-to-end regression
+     checks. They still hold if the PQ key (and ciphersuite name) are removed
+     from the tx0/tx1 MODEL, so they do NOT show that hashing the PQ key into
+     the transcript is necessary. Reason: the model's KEM is ideal (decapsulating
+     under the wrong key never gives the right shared secret), the PQ ciphertext
+     is already in tx1, and the responder rejects a PQ/non-PQ mismatch. The
+     transcript binding of the PQ key is defense in depth, notably against KEMs
+     whose ciphertext is not bound to the key (a malleable-binding property that
+     an ideal-KEM symbolic model cannot express).
+
+   SanityBindingReachable  Non-vacuity: the honest run is accepted.   Expected: false
+   SanityVersionReachable  Non-vacuity of the full read path.         Expected: false *)
+
+set reconstructTrace = true.
+
+(* i, r, K_1, ciphersuite name, responder PQ key, outer AAD, inner AAD *)
+event BindInit(Principal, Principal, bitstring, bitstring, bitstring, bitstring, bitstring).
+event BindResp(Principal, Principal, bitstring, bitstring, bitstring, bitstring, bitstring).
+(* wire version of an accepted message, the protocol version *)
+event VersionAccepted(bitstring, bitstring).
+
+letfun cs_name_none() =
+  libcrux_psq__handshake__ciphersuite__CiphersuiteName__X25519_NONE_X25519_CHACHA20POLY1305_HKDFSHA256().
+letfun hm_aad(m: bitstring) = libcrux_psq__handshake__HandshakeMessage__HandshakeMessage__aad(m).
+letfun hm_version(m: bitstring) = libcrux_psq__handshake__HandshakeMessage__HandshakeMessage__version(m).
+letfun im_aad(m: bitstring) = libcrux_psq__handshake__InnerMessage__InnerMessage__aad(m).
+letfun proto_version() = libcrux_psq__handshake__transcript__PROTOCOL_VERSION().
+
+(* Initiator targeting an attacker-chosen PQ KEM key. *)
+let bind_initiator(i: Principal, r: Principal) =
+    get resp_dh(=r, sk_R, pk_R) in
+    get client_dh(=i, sk_I, pk_I) in
+    in(c, pqek_X: bitstring);
+    let cs_I = mk_init_cs(cs_name_dh(), pk_R, pqek_X, auth_dh(mk_dhkp(sk_I, pk_I))) in
+    new rng_I: bitstring;
+    let ri0 = reg_init_new(cs_I, context, inner_aad, outer_aad, rng_I) in
+    let written = reg_init_write(ri0, reg_secret) in
+    let ri1 = t2_0(written) in
+    let msg = t2_1(written) in
+    let libcrux_psq__handshake__initiator__registration__RegistrationInitiatorState__Waiting(ws) = ri_state(ri1) in
+    event BindInit(i, r, ws_k1(ws), cs_name_dh(), pqek_X, outer_aad, inner_aad);
+    out(c, msg).
+
+(* Responder auth core with the working ciphersuite `wname` fixed (honest PQ
+   suite or the downgraded non-PQ suite). Reports what it hashed: its own
+   ciphersuite name and PQ key, and the AADs of the messages it received. *)
+let bind_responder(r: Principal, wname: bitstring) =
+    get resp_dh(=r, sk_R, pk_R) in
+    get resp_pq(=r, pqdk_R, pqek_R) in
+    get resp_cs(=r, cs_R) in
+    new rng_R: bitstring;
+    let resp0 = mk_responder(cs_R, wname, context, resp_aad, rng_R) in
+    in(c, msg: bitstring);
+    let dec = resp_decrypt_outer(resp0, msg) in
+    let outer_payload = rust_primitives__hax__Tuple3__Tuple3__0(dec) in
+    let tx0_r = rust_primitives__hax__Tuple3__Tuple3__1(dec) in
+    let k0_r  = rust_primitives__hax__Tuple3__Tuple3__2(dec) in
+    let libcrux_psq__handshake__responder__InitiatorOuterPayload__Registration(inner) = outer_payload in
+    let dim = resp_decrypt_inner(resp0, tx0_r, k0_r, inner) in
+    let k1_r = rust_primitives__hax__Tuple5__Tuple5__2(dim) in
+    let auth_r = rust_primitives__hax__Tuple5__Tuple5__3(dim) in
+    get client_dh(i, sk_I, =libcrux_psq__handshake__ciphersuite__types__Authenticator__Dh__0(auth_r)) in
+    event BindResp(i, r, k1_r, wname, pqek_R, hm_aad(msg), im_aad(inner)).
+
+(* Full read path: ciphersuite coercion, version check, rate limiter. *)
+let version_responder(r: Principal) =
+    get resp_dh(=r, sk_R, pk_R) in
+    get resp_cs(=r, cs_R) in
+    new rng_R: bitstring;
+    let resp0 = mk_responder_full(cs_R, context, resp_aad, rng_R) in
+    in(c, msg1: bitstring);
+    let self1 = t2_0(resp_read_full(resp0, msg1)) in
+    let libcrux_psq__handshake__responder__ResponderState__RespondRegistration(rrs) = resp_state(self1) in
+    event VersionAccepted(hm_version(msg1), proto_version()).
+
+(* --- SanityBindingReachable. The honest run is accepted.     Expected: false *)
+query i: Principal, r: Principal, k: bitstring, n: bitstring, pq: bitstring, oa: bitstring, ia: bitstring;
+      event(BindResp(i, r, k, n, pq, oa, ia)).
+
+(* --- SanityVersionReachable. The full read path accepts.     Expected: false *)
+query v: bitstring, p: bitstring;
+      event(VersionAccepted(v, p)).
+
+(* --- BindingAgreement. Expected: true *)
+query i: Principal, r: Principal, k: bitstring, n: bitstring, pq: bitstring, oa: bitstring, ia: bitstring;
+      event(BindResp(i, r, k, n, pq, oa, ia)) ==> event(BindInit(i, r, k, n, pq, oa, ia)).
+
+(* --- NoPQKeySwap. Expected: true *)
+query i: Principal, r: Principal, k: bitstring, n: bitstring, pq: bitstring, oa: bitstring, ia: bitstring,
+      pq2: bitstring;
+      event(BindResp(i, r, k, n, pq, oa, ia)) && event(BindInit(i, r, k, n, pq2, oa, ia))
+          ==> pq = pq2.
+
+(* --- NoDowngrade. Expected: true *)
+query i: Principal, r: Principal, k: bitstring, pq: bitstring, oa: bitstring, ia: bitstring;
+      event(BindResp(i, r, k,
+        libcrux_psq__handshake__ciphersuite__CiphersuiteName__X25519_NONE_X25519_CHACHA20POLY1305_HKDFSHA256(),
+        pq, oa, ia)).
+
+(* --- VersionEnforced. Expected: true *)
+query v: bitstring, p: bitstring;
+      event(VersionAccepted(v, p)) ==> v = p.
+
+process
+    ( setup_responder(Bob)
+    | create_dh_client(Alice)
+    | ( !bind_initiator(Alice, Bob) )
+    | ( !bind_responder(Bob, cs_name_dh()) )
+    | ( !bind_responder(Bob, cs_name_none()) )
+    | ( !version_responder(Bob) ) )
