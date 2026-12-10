@@ -159,7 +159,7 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         responder_ephemeral_ecdh_sk: &DHPrivateKey,
         initiator_ephemeral_ecdh_pk: &DHPublicKey,
     ) -> Result<(Transcript, AEADKeyNonce), Error> {
-        let tx2 = tx2(tx0, responder_ephemeral_ecdh_pk)?;
+        let tx2 = tx2(tx0, responder_ephemeral_ecdh_pk, self.aad)?;
         let k2 = derive_k2_query_responder(
             k0,
             initiator_ephemeral_ecdh_pk,
@@ -292,7 +292,7 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         responder_ephemeral_ecdh_keys: &DHKeyPair,
         state: RespondRegistrationState,
     ) -> Result<MessageCiphertext, Error> {
-        let tx2 = tx2(&state.tx1, &responder_ephemeral_ecdh_keys.pk)?;
+        let tx2 = tx2(&state.tx1, &responder_ephemeral_ecdh_keys.pk, self.aad)?;
         let mut k2 = match &state.initiator_authenticator {
             Authenticator::Dh(dhpublic_key) => derive_k2_registration_responder_dh(
                 &state.k1,

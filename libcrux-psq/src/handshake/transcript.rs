@@ -179,20 +179,33 @@ pub(crate) fn verify_tx1(
     }
 }
 
-// Registration Mode: tx2 = hash(2 | tx1 | g^y)
-// Query Mode:        tx2 = hash(2 | tx0 | g^y)
+// Registration Mode: tx2 = hash(2 | tx1 | g^y | response_aad)
+// Query Mode:        tx2 = hash(2 | tx0 | g^y | response_aad)
 // ProVerif: `add_hash` has its domain separator erased (a const generic cannot
 // be interpolated into its `replace_body`), so tx2 carries its own model with an
 // explicit separator constant, like tx0/tx1 in psq_crypto.pvl.
 #[cfg_attr(
     hax,
     hax_lib::proverif::replace_body(
-        "extern__hash(Some(prev_tx), (psq_ds2, responder_ephemeral_pk))"
+        "extern__hash(Some(prev_tx), (psq_ds2, responder_ephemeral_pk, response_aad))"
     )
 )]
 pub(crate) fn tx2(
     prev_tx: &Transcript,
     responder_ephemeral_pk: &DHPublicKey,
+    response_aad: &[u8],
 ) -> Result<Transcript, Error> {
-    Transcript::add_hash::<TX2_DOMAIN_SEP>(Some(prev_tx), responder_ephemeral_pk)
+    #[derive(TlsSerialize, TlsSize)]
+    struct Transcript2Inputs<'a> {
+        responder_ephemeral_pk: &'a DHPublicKey,
+        response_aad: &'a [u8],
+    }
+
+    Transcript::add_hash::<TX2_DOMAIN_SEP>(
+        Some(prev_tx),
+        Transcript2Inputs {
+            responder_ephemeral_pk,
+            response_aad,
+        },
+    )
 }

@@ -107,7 +107,7 @@ R:
     response_payload <- f(registration_payload)
     ...
     (epriv_R, epub_R) <- DH.KeyGen()
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response_1 = DH.Derive(epriv_R, pub_I)
     ss_dh_response_2 = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_1 | ss_dh_response_1 | ss_dh_response_2, tx2)
@@ -116,7 +116,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I: 
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response_1 = DH.Derive(priv_I, epub_R)
     ss_dh_response_2 = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_1 | ss_dh_response_1 | ss_dh_response_2, tx2)
@@ -175,7 +175,7 @@ R:
     response_payload <- f(registration_payload)
     ...
     (epriv_R = y, epub_R = g^y) <- DH.KeyGen()
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_1 | ss_dh_response, tx2)
     ctxt_response <- AEAD.Encrypt(K_2, response_payload, response_aad)
@@ -183,7 +183,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I: 
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_1 | ss_dh_response, tx2)
     response_payload = AEAD.Decrypt(K_2, ctxt_response, response_aad)
@@ -227,7 +227,7 @@ R:
     response_payload <- f(query_payload)
     ...
     (epriv_R, epub_R) <- DH.KeyGen()
-    tx2 = hash(2 | tx0 | epub_R)
+    tx2 = hash(2 | tx0 | epub_R | response_aad)
     dh_shared_secret_response_1 = DH.Derive(priv_R, epub_I)
     dh_shared_secret_response_2 = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_0 | dh_shared_secret_response_1 | dh_shared_secret_response_2, tx2)
@@ -236,7 +236,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I:
-    tx2 = hash(2 | tx0 | epub_R)
+    tx2 = hash(2 | tx0 | epub_R | response_aad)
     dh_shared_secret_response_1 = DH.Derive(epriv_I, pub_R)
     dh_shared_secret_response_2 = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_0 | dh_shared_secret_response_1 | dh_shared_secret_response_2, tx2)

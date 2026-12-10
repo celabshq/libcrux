@@ -78,7 +78,7 @@ impl<'a> QueryInitiator<'a> {
         responder_msg: &HandshakeMessage,
     ) -> Result<ResponderQueryPayload, Error> {
         responder_msg.check_version()?;
-        let tx2 = tx2(&self.tx0, &responder_msg.pk)?;
+        let tx2 = tx2(&self.tx0, &responder_msg.pk, responder_msg.aad.as_slice())?;
 
         let mut k2 = derive_k2_query_initiator(
             &self.k0,

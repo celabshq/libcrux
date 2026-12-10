@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   negotiated ciphersuite instead of on whether a PQ ciphertext was received. PQ ciphersuite messages without PQ encapsulation (and vice versa) are rejected.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx0` now also hashes a protocol label, the protocol version, the  ciphersuite name, the responder PQ KEM key of the negotiated ciphersuite and the outer AAD.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX):  (Breaking, transcript) `tx1` now also hashes the inner AAD.
-
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx2` now also hashes the responder's AAD.
 
 ## [0.0.13] (2026-12-09)
 

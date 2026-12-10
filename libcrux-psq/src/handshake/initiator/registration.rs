@@ -98,7 +98,7 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         responder_msg.check_version()?;
 
         // Derive K2
-        let tx2 = tx2(&state.tx1, &responder_msg.pk)?;
+        let tx2 = tx2(&state.tx1, &responder_msg.pk, responder_msg.aad.as_slice())?;
         let mut k2 = match self.ciphersuite.auth {
             crate::handshake::ciphersuite::initiator::Auth::DH(dhkey_pair) => {
                 derive_k2_registration_initiator_dh(
