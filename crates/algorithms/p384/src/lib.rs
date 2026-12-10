@@ -1,6 +1,6 @@
 //! # Libcrux P-384
 //!
-//! This crate implements ECDH for NIST curve P-384. It is based on P-384
+//! This crate implements ECDH and ECDSA for NIST curve P-384. It is based on P-384
 //! base field arithmetic from [Bas Spitter's fork of
 //! fiat-crypto](https://github.com/spitters/fiat-crypto/) and
 //! [AU-Curves](https://github.com/AU-COBRA/AUCurves).
@@ -39,12 +39,17 @@
 pub(crate) mod field;
 pub(crate) mod field_ops;
 
+// Scalar Field Arithmetic for P-384
+pub(crate) mod scalar;
+
 mod constants;
 mod curve;
 mod ecdh;
+mod ecdsa;
 mod util;
 
 pub use ecdh::{private::PrivateKey, PublicKey, SharedSecret};
+pub use ecdsa::{ecdsa_sign, ecdsa_verify, EcdsaError};
 
 #[derive(Copy, Clone, Debug)]
 /// Errors that can occur during P-384 operations.

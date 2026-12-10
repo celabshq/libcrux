@@ -14,6 +14,7 @@ repository.workspace = true
 libcrux-p256 = { workspace = true, default-features = true, features = [
     "expose-hacl",
 ] }
+libcrux-p384.workspace = true
 libcrux-sha2.workspace = true
 libcrux-secrets.workspace = true
 rand = { version = "0.10", optional = true, default-features = false }

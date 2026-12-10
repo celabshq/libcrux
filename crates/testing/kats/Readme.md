@@ -49,6 +49,9 @@ This crate provides KAT test vectors for:
 - p256 (wycheproof)
     - ECDH
     - ECDSA
+- p384 (wycheproof)
+    - ECDH
+    - ECDSA
 - poly1305 (boringssl)
 - SHA-2 (NIST)
 
