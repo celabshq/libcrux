@@ -126,8 +126,8 @@ letfun dh_sk(kp: bitstring) = libcrux_psq__handshake__dhkem__DHKeyPair__DHKeyPai
 letfun dh_pk(kp: bitstring) = libcrux_psq__handshake__dhkem__DHKeyPair__DHKeyPair__pk(kp).
 letfun hs_encrypt(k: bitstring, pt: bitstring, aad: bitstring) =
   libcrux_psq__aead__Impl_1__handshake_encrypt(k, pt, aad).
-letfun tx2c(prev: bitstring, epubR: bitstring) =
-  libcrux_psq__handshake__transcript__tx2(prev, epubR).
+letfun tx2c(prev: bitstring, epubR: bitstring, raad: bitstring) =
+  libcrux_psq__handshake__transcript__tx2(prev, epubR, raad).
 letfun hm_pk(m: bitstring) =
   libcrux_psq__handshake__HandshakeMessage__HandshakeMessage__pk(m).
 letfun mk_dhkp(sk: bitstring, pk: bitstring) =
@@ -136,7 +136,8 @@ letfun mk_vlbytes(x: bitstring) = tls_codec__quic_vec__VLByteSlice__VLByteSlice(
 letfun mk_respout(x: bitstring) =
   libcrux_psq__handshake__responder__ResponderQueryPayloadOut__ResponderQueryPayloadOut(x).
 letfun mk_hsmsg(pk: bitstring, ct: bitstring, tag: bitstring, aad: bitstring, cs: bitstring) =
-  libcrux_psq__handshake__HandshakeMessage__HandshakeMessage(pk, ct, tag, aad, cs).
+  libcrux_psq__handshake__HandshakeMessage__HandshakeMessage(
+    libcrux_psq__handshake__transcript__PROTOCOL_VERSION(), pk, ct, tag, aad, cs).
 letfun query_cs() =
   libcrux_psq__handshake__ciphersuite__Impl__query_ciphersuite(rust_primitives__hax__Tuple0__Tuple0).
 letfun aead_chacha() = libcrux_psq__aead__AeadType__ChaCha20Poly1305().
@@ -179,7 +180,7 @@ let query_initiator(p: Principal) =
        K_2 it derives decrypts the responder ciphertext — i.e. authenticity. *)
     let libcrux_psq__handshake__responder__ResponderQueryPayloadOut__ResponderQueryPayloadOut(resp_inner) = payload in
     let epub_R = hm_pk(resp_msg) in
-    let tx2_i = tx2c(qi_tx0(qi1), epub_R) in
+    let tx2_i = tx2c(qi_tx0(qi1), epub_R, resp_aad) in
     let k2_i = init_derive_k2(k0, epub_R, qi_ephsk(qi1), pk_R, tx2_i) in
     event QInitRecv(p, context, epub_R, k2_i).
 
@@ -205,7 +206,7 @@ let query_responder(p: Principal) =
     let epub_R  = dh_pk(eph_R) in
     let epriv_R = dh_sk(eph_R) in
     insert resp_eph(p, epriv_R);   (* for leak_ephemeral (phase 1) *)
-    let tx2_r = tx2c(tx0_r, epub_R) in
+    let tx2_r = tx2c(tx0_r, epub_R, resp_aad) in
     let k2_r = resp_derive_k2(k0_r, epubI_r, epriv_R, sk_R, tx2_r, aead_chacha()) in
     event QRespSend(p, context, epub_R, k2_r);
     (* application handler: secret response iff the query is the honest token *)

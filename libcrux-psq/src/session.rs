@@ -11,12 +11,17 @@ use session_key::{derive_session_key, SessionKey, SESSION_ID_LENGTH};
 use tls_codec::{
     Deserialize, Serialize, SerializeBytes, Size, TlsDeserialize, TlsSerialize, TlsSize,
 };
-pub use transport::Transport;
+pub use transport::{NonceControlledTransport, Transport};
+
+/// Length of the AEAD nonces of a [`NonceControlledTransport`] in bytes.
+pub use crate::aead::NONCE_LEN;
 
 use crate::{
     aead::{AEADError, AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::types::PQEncapsulationKey, dhkem::DHPublicKey, transcript::Transcript,
+        ciphersuite::types::PQEncapsulationKey,
+        dhkem::DHPublicKey,
+        transcript::{Transcript, PROTOCOL_VERSION},
         types::Authenticator,
     },
     session::session_key::derive_import_key,
@@ -47,6 +52,8 @@ pub enum SessionError {
     OutputBufferShort,
     /// An error arising during the import of an external secret
     Import,
+    /// The serialized session has an unsupported protocol version
+    UnsupportedVersion(u8),
 }
 
 impl From<AEADError> for SessionError {
@@ -60,7 +67,7 @@ impl From<AEADError> for SessionError {
     }
 }
 /// The length of the public key binder in bytes.
-pub(crate) const PK_BINDER_LEN: usize = 8;
+pub(crate) const PK_BINDER_LEN: usize = 16;
 
 #[derive(TlsSerialize, TlsDeserialize, TlsSize)]
 #[repr(u8)]
@@ -96,6 +103,9 @@ pub(crate) enum SessionPrincipal {
 /// re-derive `Channel`s will result in nonce re-use with the potential
 /// for loss of confidentiality.
 pub struct Session {
+    /// The protocol version the session was derived under. This is the first
+    /// byte of the serialized session.
+    pub(crate) version: u8,
     /// Which handshake party holds the `Session`
     pub(crate) principal: SessionPrincipal,
     /// The long-term session key derived from the handshake
@@ -188,6 +198,7 @@ impl Session {
             .transpose()?;
 
         Ok(Self {
+            version: PROTOCOL_VERSION,
             principal: if is_initiator {
                 SessionPrincipal::Initiator
             } else {
@@ -409,6 +420,9 @@ impl Session {
         let session_binding = session_binding.into();
         let mut session =
             Session::tls_deserialize(&mut Cursor::new(bytes)).map_err(SessionError::Deserialize)?;
+        if session.version != PROTOCOL_VERSION {
+            return Err(SessionError::UnsupportedVersion(session.version));
+        }
         // The main session key is immediately expired since it
         // should not be used for transport encryption directly.
         session.session_key.key.expire();
@@ -448,6 +462,24 @@ impl Session {
     /// long-term session key.
     pub fn transport_channel(&mut self) -> Result<Transport, SessionError> {
         let channel = Transport::new(self, matches!(self.principal, SessionPrincipal::Initiator))?;
+        self.channel_counter = self
+            .channel_counter
+            .checked_add(1)
+            .ok_or(SessionError::ReachedMaxChannels)?;
+        Ok(channel)
+    }
+
+    /// Derive a new secure transport channel whose AEAD nonces are chosen
+    /// by the caller, see [`NonceControlledTransport`].
+    ///
+    /// Channels of both kinds are derived from the same channel counter, so
+    /// a [`NonceControlledTransport`] interoperates with a [`Transport`]
+    /// that the peer derived as the same channel.
+    pub fn nonce_controlled_channel(&mut self) -> Result<NonceControlledTransport, SessionError> {
+        let channel = NonceControlledTransport::new(
+            self,
+            matches!(self.principal, SessionPrincipal::Initiator),
+        )?;
         self.channel_counter = self
             .channel_counter
             .checked_add(1)

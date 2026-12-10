@@ -15,7 +15,7 @@
      dhkem::DHPrivateKey::new            ->  fresh DH scalar
      dhkem::DHPrivateKey::to_public      ->  extern__dh_pub(sk)
      dhkem::DHSharedSecret::derive       ->  extern__dh_shared(sk, pk)
-     transcript::Transcript::add_hash    ->  extern__hash(domsep, old, input)
+     transcript::Transcript::add_hash    ->  extern__hash(old, input)
      aead::AEADKeyNonce::new             ->  extern__kdf(ikm, info)
      aead::AEADKeyNonce::handshake_encrypt -> (extern__aead_ct(k,pt,ad),
                                                extern__aead_tag(k,pt,ad))
@@ -34,9 +34,7 @@ equation forall x: bitstring, y: bitstring;
 (* One-way, injective in the term algebra (a `fun` with no reduc): the
    attacker cannot invert it and distinct argument tuples give distinct
    digests. Arguments mirror `add_hash(old_transcript, input)`; the previous
-   transcript is chained in (None for tx0) and the step inputs are distinctly
-   typed, so the steps stay separated without an explicit domain-separator
-   byte. *)
+   transcript is chained in (None for tx0). *)
 fun extern__hash(bitstring, bitstring): bitstring.
 
 (* ---- Key derivation (HKDF-SHA256) -------------------------------------- *)
@@ -173,30 +171,39 @@ letfun libcrux_psq__handshake__dhkem__Impl_6__new_kw(rng: bitstring) =
 letfun libcrux_psq__handshake__transcript__Impl__add_hash(old: bitstring, input: bitstring) =
       extern__hash(old, input).
 
-(* transcript::tx0(context, responder_pk, initiator_pk) = hash(0 | ctx | pkR | pkI). *)
-letfun libcrux_psq__handshake__transcript__tx0(
-        context: bitstring, responder_pk: bitstring, initiator_pk: bitstring) =
-      extern__hash(None, (context, responder_pk, initiator_pk)).
-
-(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps)
-     = hash(1 | tx0 | auth | [pqek] | [enc_pq]).
-   The responder-PQ-key argument arrives in two shapes: the initiator passes the
-   raw `PqKemPublicKey::MlKem(pqek)` because hax dropped the `self.ciphersuite.pq
-   .into()` conversion in prepare_message_contents (same From/Into resolution bug
-   as Impl_2__from / the sig vk), while the responder passes the proper
-   `Some(PQEncapsulationKey::MlKem(pqek))` from `encapsulation_key()`. Both wrap
-   the same `pqek`, so we canonicalize to `pqek` before hashing — otherwise the
-   two tx1 (hence K_1) disagree and the inner decrypt fails. *)
+(* Protocol label, domain-separator bytes and protocol version, all public
+   constants. `psq_version()` mirrors transcript::PROTOCOL_VERSION (= 1); this
+   file is loaded before the extraction, so it cannot reference the extracted
+   constant -- keep the two in sync. *)
+(* The responder PQ key as hashed into tx0/tx1: `Some(PQEncapsulationKey::MlKem(pqek))`
+   from both roles. The extraction does not define this constructor. *)
 fun libcrux_psq__handshake__ciphersuite__initiator__PqKemPublicKey__MlKem(bitstring): bitstring [data].
 fun libcrux_psq__handshake__ciphersuite__types__PQEncapsulationKey__MlKem(bitstring): bitstring [data].
-letfun pv_canon_pqpk(p: bitstring) =
-      let libcrux_psq__handshake__ciphersuite__initiator__PqKemPublicKey__MlKem(pqek) = p in pqek
-      else let Some(libcrux_psq__handshake__ciphersuite__types__PQEncapsulationKey__MlKem(pqek)) = p in pqek
-      else p.
+
+const psq_label: bitstring.
+const psq_ds0: bitstring.
+const psq_ds1: bitstring.
+const psq_ds2: bitstring.
+letfun psq_version() = nat_1.
+
+(* transcript::tx0(ciphersuite, context, responder_pk, responder_pq_pk, initiator_pk, outer_aad)
+     = hash(0 | label | version | ciphersuite | ctx | pkR | [pqek] | pkI | outer_aad).
+   `responder_pq_pk` is the `Option<PQEncapsulationKey>` as passed by both
+   roles (the initiator via `peer_pq_encapsulation_key()`, the responder via
+   `own_pq_encapsulation_key()` iff the working ciphersuite is PQ), so a
+   mismatching key, or a PQ/non-PQ mismatch, yields different transcripts. *)
+letfun libcrux_psq__handshake__transcript__tx0(
+        ciphersuite: bitstring, context: bitstring, responder_pk: bitstring,
+        responder_pq_pk: bitstring, initiator_pk: bitstring, outer_aad: bitstring) =
+      extern__hash(None, (psq_ds0, psq_label, psq_version(), ciphersuite, context,
+                          responder_pk, responder_pq_pk, initiator_pk, outer_aad)).
+
+(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps, inner_aad)
+     = hash(1 | tx0 | auth | [pqek] | [enc_pq] | inner_aad). *)
 letfun libcrux_psq__handshake__transcript__tx1(
         tx0v: bitstring, authenticator: bitstring,
-        responder_pq_pk: bitstring, pq_encaps: bitstring) =
-      extern__hash(Some(tx0v), (authenticator, pv_canon_pqpk(responder_pq_pk), pq_encaps)).
+        responder_pq_pk: bitstring, pq_encaps: bitstring, inner_aad: bitstring) =
+      extern__hash(Some(tx0v), (psq_ds1, authenticator, responder_pq_pk, pq_encaps, inner_aad)).
 
 (* ===========================================================================
    Registration mode crypto

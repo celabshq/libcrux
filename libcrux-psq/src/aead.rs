@@ -10,24 +10,11 @@ use tls_codec::{
 /// Length of an AEAD nonce in bytes.
 pub const NONCE_LEN: usize = 12;
 
-/// If not using feature `nonce-control`, nonces are incremented
-/// automatically on encryption/decryption operations until this value
-/// is reached, at which point the nonce must no longer be used.
-#[cfg(not(feature = "nonce-control"))]
+/// Nonces are incremented automatically on encryption/decryption
+/// operations until this value is reached, at which point the nonce
+/// must no longer be used. This does not apply to operations with a
+/// caller-provided nonce (`encrypt_with_nonce` / `decrypt_with_nonce`).
 const NONCE_MAX: [u8; NONCE_LEN] = [0xff; NONCE_LEN];
-
-/// If using feature `nonce-control`, handshake nonces are set to this
-/// value to align them with the handshake nonce value without feature
-/// `nonce-control`. Since automatic nonce increment (without feature
-/// `nonce-control`) happens before encryption/decryption to catch a
-/// nonce reaching the maximal value, we have to align handshake
-/// nonces to one increment above the all-zero initial value.
-#[cfg(feature = "nonce-control")]
-const ALIGNED_HANDSHAKE_NONCE: [u8; NONCE_LEN] = {
-    let mut nonce = [0u8; NONCE_LEN];
-    nonce[NONCE_LEN - 1] = 1;
-    nonce
-};
 const TAG_LEN: usize = 16;
 
 #[derive(Clone, TlsSerialize, TlsDeserialize, TlsSerializeBytes, TlsSize)]
@@ -155,31 +142,20 @@ impl AEADKeyNonce {
     // Increment the nonce, treating it as a 12 byte big-endian
     // integer. This will generate an AEADError, if the nonce is
     // already at its maximum value.
-    //
-    // If feature `nonce-control` is enabled, the nonce will not be
-    // incremented.
-    //
     fn increment_nonce(&mut self) -> Result<(), AEADError> {
-        #[cfg(feature = "nonce-control")]
-        {
-            return Ok(());
+        if self.nonce == NONCE_MAX {
+            self.expired = true;
+            return Err(AEADError::KeyExpired);
         }
-        #[cfg(not(feature = "nonce-control"))]
-        {
-            if self.nonce == NONCE_MAX {
-                self.expired = true;
-                return Err(AEADError::KeyExpired);
-            }
 
-            let mut buf = [0u8; 16];
-            buf[16 - NONCE_LEN..].copy_from_slice(self.nonce.as_slice());
-            let mut nonce = u128::from_be_bytes(buf);
-            nonce += 1;
-            let buf = nonce.to_be_bytes();
+        let mut buf = [0u8; 16];
+        buf[16 - NONCE_LEN..].copy_from_slice(self.nonce.as_slice());
+        let mut nonce = u128::from_be_bytes(buf);
+        nonce += 1;
+        let buf = nonce.to_be_bytes();
 
-            self.nonce.copy_from_slice(&buf[16 - NONCE_LEN..]);
-            Ok(())
-        }
+        self.nonce.copy_from_slice(&buf[16 - NONCE_LEN..]);
+        Ok(())
     }
 
     pub(crate) fn encrypt(
@@ -191,28 +167,38 @@ impl AEADKeyNonce {
         if self.expired {
             return Err(AEADError::KeyExpired);
         }
+        self.increment_nonce()?;
+        let nonce = self.nonce;
+        self.encrypt_with_nonce(&nonce, payload, aad, ciphertext)
+    }
+
+    /// Encrypt under a caller-provided nonce, leaving the key's own
+    /// nonce untouched.
+    ///
+    /// The caller is responsible for never using a nonce twice with
+    /// the same key.
+    pub(crate) fn encrypt_with_nonce(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        payload: &[u8],
+        aad: &[u8],
+        ciphertext: &mut [u8],
+    ) -> Result<[u8; 16], AEADError> {
+        if self.expired {
+            return Err(AEADError::KeyExpired);
+        }
         // AES-GCM 128 and ChaCha20Poly1305 agree on tag length
         let mut tag = [0u8; TAG_LEN];
-
-        // If feature `nonce-control` is enabled, this is a no-op.
-        self.increment_nonce()?;
 
         match &self.key {
             AEADKey::ChaChaPoly1305(key) => {
                 // XXX: We could do better if we'd have an inplace API here.
-                encrypt_detached(key, payload, ciphertext, &mut tag, aad, &self.nonce)
+                encrypt_detached(key, payload, ciphertext, &mut tag, aad, nonce)
                     .map_err(|_| AEADError::CryptoError)?;
             }
             AEADKey::AesGcm128(key) => {
-                libcrux_aes::AesGcm128::encrypt(
-                    ciphertext,
-                    &mut tag,
-                    key,
-                    &self.nonce,
-                    aad,
-                    payload,
-                )
-                .map_err(|_| AEADError::CryptoError)?;
+                libcrux_aes::AesGcm128::encrypt(ciphertext, &mut tag, key, nonce, aad, payload)
+                    .map_err(|_| AEADError::CryptoError)?;
             }
         }
 
@@ -251,11 +237,6 @@ impl AEADKeyNonce {
         payload: &T,
         aad: &[u8],
     ) -> Result<(Vec<u8>, [u8; 16]), AEADError> {
-        // We set the nonce to the same value that is used without
-        // `nonce-control`, since the nonce increment in
-        // `serialize_encrypt` is a no-op under `nonce-control`.
-        #[cfg(feature = "nonce-control")]
-        self.set_nonce(&ALIGNED_HANDSHAKE_NONCE);
         let result = self.serialize_encrypt(payload, aad)?;
         self.expire();
         Ok(result)
@@ -275,34 +256,13 @@ impl AEADKeyNonce {
         // error. Crucially, we assume that a decryption error does not
         // reveal anything about the tag or the failed decryption.
         let old_nonce = *self.nonce();
-        // If feature `nonce-control` is enabled, this is a no-op.
         self.increment_nonce()?;
 
         let mut plaintext = vec![0u8; ciphertext.len()];
-
-        match &self.key {
-            AEADKey::ChaChaPoly1305(key) => {
-                if decrypt_detached(key, &mut plaintext, ciphertext, tag, aad, &self.nonce).is_err()
-                {
-                    self.set_nonce(&old_nonce);
-                    return Err(AEADError::CryptoError);
-                }
-            }
-            AEADKey::AesGcm128(key) => {
-                if libcrux_aes::AesGcm128::decrypt(
-                    &mut plaintext,
-                    key,
-                    &self.nonce,
-                    aad,
-                    ciphertext,
-                    tag,
-                )
-                .is_err()
-                {
-                    self.set_nonce(&old_nonce);
-                    return Err(AEADError::CryptoError);
-                }
-            }
+        let nonce = self.nonce;
+        if let Err(e) = self.decrypt_with_nonce(&nonce, ciphertext, tag, aad, &mut plaintext) {
+            self.set_nonce(&old_nonce);
+            return Err(e);
         }
 
         Ok(plaintext)
@@ -323,31 +283,40 @@ impl AEADKeyNonce {
         // error. Crucially, we assume that a decryption error does not
         // reveal anything about the tag or the failed decryption.
         let old_nonce = *self.nonce();
-        // If feature `nonce-control` is enabled, this is a no-op.
         self.increment_nonce()?;
+
+        let nonce = self.nonce;
+        if let Err(e) = self.decrypt_with_nonce(&nonce, ciphertext, tag, aad, plaintext) {
+            self.set_nonce(&old_nonce);
+            return Err(e);
+        }
+
+        Ok(())
+    }
+
+    /// Decrypt under a caller-provided nonce, leaving the key's own
+    /// nonce untouched.
+    pub(crate) fn decrypt_with_nonce(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        ciphertext: &[u8],
+        tag: &[u8; 16],
+        aad: &[u8],
+        plaintext: &mut [u8],
+    ) -> Result<(), AEADError> {
+        if self.expired {
+            return Err(AEADError::KeyExpired);
+        }
         debug_assert!(ciphertext.len() <= plaintext.len());
 
         match &self.key {
             AEADKey::ChaChaPoly1305(key) => {
-                if decrypt_detached(key, plaintext, ciphertext, tag, aad, &self.nonce).is_err() {
-                    self.set_nonce(&old_nonce);
-                    return Err(AEADError::CryptoError);
-                }
+                decrypt_detached(key, plaintext, ciphertext, tag, aad, nonce)
+                    .map_err(|_| AEADError::CryptoError)?;
             }
             AEADKey::AesGcm128(key) => {
-                if libcrux_aes::AesGcm128::decrypt(
-                    plaintext,
-                    key,
-                    &self.nonce,
-                    aad,
-                    ciphertext,
-                    tag,
-                )
-                .is_err()
-                {
-                    self.set_nonce(&old_nonce);
-                    return Err(AEADError::CryptoError);
-                }
+                libcrux_aes::AesGcm128::decrypt(plaintext, key, nonce, aad, ciphertext, tag)
+                    .map_err(|_| AEADError::CryptoError)?;
             }
         }
 
@@ -384,12 +353,6 @@ impl AEADKeyNonce {
         tag: &[u8; 16],
         aad: &[u8],
     ) -> Result<T, AEADError> {
-        // We set the nonce to the same value that is used without
-        // `nonce-control`, since the nonce increment in
-        // `decrypt_deserialize` is a no-op under `nonce-control`.
-        #[cfg(feature = "nonce-control")]
-        self.set_nonce(&ALIGNED_HANDSHAKE_NONCE);
-
         let result = self.decrypt_deserialize(ciphertext, tag, aad)?;
         self.expire();
         Ok(result)

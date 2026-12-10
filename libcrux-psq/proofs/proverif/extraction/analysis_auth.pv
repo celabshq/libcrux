@@ -31,7 +31,7 @@ let query_responder_core(p: Principal) =
     let epub_R  = dh_pk(eph_R) in
     let epriv_R = dh_sk(eph_R) in
     insert resp_eph(p, epriv_R);   (* for leak_ephemeral (phase 1) *)
-    let tx2_r = tx2c(tx0_r, epub_R) in
+    let tx2_r = tx2c(tx0_r, epub_R, resp_aad) in
     let k2_r = resp_derive_k2(k0_r, epubI_r, epriv_R, sk_R, tx2_r, aead_chacha()) in
     event QRespSend(p, context, epub_R, k2_r);
     if qp = mk_vlbytes(query_secret) then (

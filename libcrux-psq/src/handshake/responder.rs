@@ -9,14 +9,16 @@ use super::{
     derive_k0, derive_k1_dh,
     dhkem::{DHPrivateKey, DHPublicKey, DHSharedSecret},
     initiator::InitiatorInnerPayload,
-    transcript::{tx2, Transcript},
+    transcript::{tx2, Transcript, PROTOCOL_VERSION},
     write_output, HandshakeError as Error, HandshakeMessage, HandshakeMessageOut, K2IkmQuery,
     K2IkmRegistrationDh, ToTransportState,
 };
 use crate::{
     aead::{AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::{responder::ResponderCiphersuite, CiphersuiteName},
+        ciphersuite::{
+            responder::ResponderCiphersuite, types::PQEncapsulationKey, CiphersuiteName,
+        },
         derive_k1_sig,
         dhkem::DHKeyPair,
         transcript::verify_tx1,
@@ -157,7 +159,7 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         responder_ephemeral_ecdh_sk: &DHPrivateKey,
         initiator_ephemeral_ecdh_pk: &DHPublicKey,
     ) -> Result<(Transcript, AEADKeyNonce), Error> {
-        let tx2 = tx2(tx0, responder_ephemeral_ecdh_pk)?;
+        let tx2 = tx2(tx0, responder_ephemeral_ecdh_pk, self.aad)?;
         let k2 = derive_k2_query_responder(
             k0,
             initiator_ephemeral_ecdh_pk,
@@ -170,15 +172,32 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         Ok((tx2, k2))
     }
 
+    /// The responder PQ key targeted by the working ciphersuite, if any.
+    fn working_pq_key(&self) -> Option<PQEncapsulationKey<'a>> {
+        match self.working_ciphersuite {
+            Some(ciphersuite) if ciphersuite.has_pq_responder_kem() => {
+                self.ciphersuite.own_pq_encapsulation_key()
+            }
+            _ => None,
+        }
+    }
+
     fn decrypt_outer_message(
         &self,
         initiator_outer_message: &HandshakeMessage,
     ) -> Result<(InitiatorOuterPayload, Transcript, AEADKeyNonce), Error> {
+        let Some(working_ciphersuite) = self.working_ciphersuite else {
+            return Err(Error::ResponderState);
+        };
+
         let (tx0, mut k0) = derive_k0(
+            working_ciphersuite,
             &initiator_outer_message.pk,
             &self.ciphersuite.kex.pk,
             &self.ciphersuite.kex.sk,
+            self.working_pq_key(),
             self.context,
+            initiator_outer_message.aad.as_slice(),
             true,
             self.ciphersuite.aead_type(),
         )?;
@@ -214,15 +233,17 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         let pq_encapsulation_deserialized = working_ciphersuite
             .deserialize_encapsulation(initiator_inner_message.pq_encapsulation.as_ref())?;
 
+        // A PQ ciphersuite requires a PQ encapsulation and vice versa.
+        if pq_encapsulation_deserialized.is_some() != working_ciphersuite.has_pq_responder_kem() {
+            return Err(Error::InvalidMessage);
+        }
+
         let (authenticator, tx1) = verify_tx1(
             tx0,
             &initiator_inner_message.auth,
-            if pq_encapsulation_deserialized.is_some() {
-                self.ciphersuite.pq.encapsulation_key()
-            } else {
-                None
-            },
+            self.working_pq_key(),
             initiator_inner_message.pq_encapsulation.as_slice(),
+            initiator_inner_message.aad.as_slice(),
         )?;
 
         let pq_shared_secret = pq_encapsulation_deserialized
@@ -271,7 +292,7 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         responder_ephemeral_ecdh_keys: &DHKeyPair,
         state: RespondRegistrationState,
     ) -> Result<MessageCiphertext, Error> {
-        let tx2 = tx2(&state.tx1, &responder_ephemeral_ecdh_keys.pk)?;
+        let tx2 = tx2(&state.tx1, &responder_ephemeral_ecdh_keys.pk, self.aad)?;
         let mut k2 = match &state.initiator_authenticator {
             Authenticator::Dh(dhpublic_key) => derive_k2_registration_responder_dh(
                 &state.k1,
@@ -385,6 +406,8 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         &mut self,
         initiator_outer_message: &HandshakeMessage,
     ) -> Result<Vec<u8>, Error> {
+        initiator_outer_message.check_version()?;
+
         // Check that the ephemeral key was not in the most recent keys.
         self.check_rate_limit(&initiator_outer_message.pk)?;
 
@@ -447,6 +470,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for Responder<'a, R
             self.prepare_message_contents(payload)?;
 
         let out_msg = HandshakeMessageOut {
+            version: PROTOCOL_VERSION,
             pk: &responder_ephemeral_ecdh_pk,
             ciphertext: VLByteSlice(&message_contents.ciphertext),
             tag: message_contents.tag,
@@ -489,6 +513,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for Responder<'a, R
             self.prepare_message_contents(payload)?;
 
         Ok(HandshakeMessage {
+            version: PROTOCOL_VERSION,
             pk: responder_ephemeral_ecdh_pk,
             ciphertext: message_contents.ciphertext,
             tag: message_contents.tag,
