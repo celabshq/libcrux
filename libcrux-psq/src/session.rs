@@ -64,7 +64,7 @@ impl From<AEADError> for SessionError {
     }
 }
 /// The length of the public key binder in bytes.
-pub(crate) const PK_BINDER_LEN: usize = 8;
+pub(crate) const PK_BINDER_LEN: usize = 16;
 
 #[derive(TlsSerialize, TlsDeserialize, TlsSize)]
 #[repr(u8)]

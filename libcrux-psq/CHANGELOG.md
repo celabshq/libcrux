@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx2` now also hashes the responder's AAD.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, wire) Initiators restore their state when reading a response fails, so a valid response can still be processed afterwards.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Initiator rejects response under different ciphersuite than first message. 
-- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Serialized protocol version with `Session`s and check on deserialization
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Serialized protocol version with `Session`s and check on deserialization; Increase public key binder length to 16 bytes (was 8).
+
 ## [0.0.13] (2026-12-09)
 
 ### Changed
