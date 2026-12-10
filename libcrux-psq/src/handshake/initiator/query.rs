@@ -53,10 +53,13 @@ impl<'a> QueryInitiator<'a> {
         let initiator_ephemeral_keys = DHKeyPair::new(&mut rng)?;
 
         let (tx0, k0) = derive_k0(
+            CiphersuiteName::query_ciphersuite(),
             responder_longterm_ecdh_pk,
             &initiator_ephemeral_keys.pk,
             &initiator_ephemeral_keys.sk,
+            None,
             ctx,
+            outer_aad,
             false,
             AeadType::ChaCha20Poly1305,
         )?;

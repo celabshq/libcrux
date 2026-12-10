@@ -186,11 +186,18 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         &self,
         initiator_outer_message: &HandshakeMessage,
     ) -> Result<(InitiatorOuterPayload, Transcript, AEADKeyNonce), Error> {
+        let Some(working_ciphersuite) = self.working_ciphersuite else {
+            return Err(Error::ResponderState);
+        };
+
         let (tx0, mut k0) = derive_k0(
+            working_ciphersuite,
             &initiator_outer_message.pk,
             &self.ciphersuite.kex.pk,
             &self.ciphersuite.kex.sk,
+            self.working_pq_key(),
             self.context,
+            initiator_outer_message.aad.as_slice(),
             true,
             self.ciphersuite.aead_type(),
         )?;

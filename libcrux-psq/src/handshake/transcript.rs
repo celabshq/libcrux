@@ -7,13 +7,16 @@ pub const TX0_DOMAIN_SEP: u8 = 0;
 pub const TX1_DOMAIN_SEP: u8 = 1;
 pub const TX2_DOMAIN_SEP: u8 = 2;
 
+/// Protocol label, hashed into `tx0`.
+pub(crate) const PROTOCOL_LABEL: &[u8] = b"libcrux-psq";
+
 /// The PSQ handshake protocol version. It is the first byte of every
-/// handshake message.
+/// handshake message and is hashed into `tx0`.
 pub const PROTOCOL_VERSION: u8 = 1;
 
 use super::dhkem::DHPublicKey;
 use crate::handshake::{
-    ciphersuite::{initiator::Auth, types::PQEncapsulationKey},
+    ciphersuite::{initiator::Auth, types::PQEncapsulationKey, CiphersuiteName},
     types::{Authenticator, Signature},
     AuthMessage, HandshakeError as Error,
 };
@@ -69,23 +72,39 @@ impl AsRef<[u8]> for Transcript {
     }
 }
 
-// tx0 = hash(0 | ctx | g^s | g^x)
+// tx0 = hash(0 | label | version | ciphersuite | ctx | pkR | [pkS] | g^x | outer_aad)
+//
+// `responder_pq_pk` is the responder PQ KEM key the handshake targets: `Some`
+// iff the (working) ciphersuite uses a PQ KEM.
 pub(crate) fn tx0(
+    ciphersuite: CiphersuiteName,
     context: &[u8],
     responder_pk: &DHPublicKey,
+    responder_pq_pk: Option<PQEncapsulationKey>,
     initiator_pk: &DHPublicKey,
+    outer_aad: &[u8],
 ) -> Result<Transcript, Error> {
     #[derive(TlsSerialize, TlsSize)]
     struct Transcript0Inputs<'a> {
+        label: &'a [u8],
+        version: u8,
+        ciphersuite: CiphersuiteName,
         context: &'a [u8],
         responder_pk: &'a DHPublicKey,
+        responder_pq_pk: Option<PQEncapsulationKey<'a>>,
         initiator_pk: &'a DHPublicKey,
+        outer_aad: &'a [u8],
     }
 
     Transcript::new(&Transcript0Inputs {
+        label: PROTOCOL_LABEL,
+        version: PROTOCOL_VERSION,
+        ciphersuite,
         context,
         responder_pk,
+        responder_pq_pk,
         initiator_pk,
+        outer_aad,
     })
 }
 

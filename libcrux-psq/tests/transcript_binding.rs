@@ -1,4 +1,4 @@
-//! Tests for protocol versioning.
+//! Tests for protocol versioning and for binding handshake keys into the transcript.
 
 use libcrux_ml_kem::mlkem768::MlKem768KeyPair;
 use libcrux_psq::{
@@ -12,6 +12,7 @@ struct Keys {
     responder_x25519: DHKeyPair,
     initiator_x25519: DHKeyPair,
     responder_mlkem: MlKem768KeyPair,
+    other_mlkem: MlKem768KeyPair,
 }
 
 fn keys() -> Keys {
@@ -20,6 +21,7 @@ fn keys() -> Keys {
         responder_x25519: DHKeyPair::new(&mut rng).unwrap(),
         initiator_x25519: DHKeyPair::new(&mut rng).unwrap(),
         responder_mlkem: libcrux_ml_kem::mlkem768::rand::generate_key_pair(&mut rng).unwrap(),
+        other_mlkem: libcrux_ml_kem::mlkem768::rand::generate_key_pair(&mut rng).unwrap(),
     }
 }
 
@@ -104,4 +106,14 @@ fn unknown_version_is_rejected_by_initiator() {
         initiator.read_message(&reply, &mut out),
         Err(HandshakeError::UnsupportedVersion(0x02))
     );
+}
+
+#[test]
+fn pq_key_is_bound_into_transcript() {
+    let keys = keys();
+    // The initiator targets a different PQ key than the responder holds. The
+    // keys are hashed into tx0, so the responder already fails to decrypt the
+    // outer message.
+    let (_, _, result, _) = first_message(&keys, &keys.other_mlkem, |_| {});
+    assert!(result.is_err());
 }

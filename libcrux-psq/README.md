@@ -79,7 +79,7 @@ Inputs of R (Responder):
     
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(ss_dh_outer, tx0)
     if pqek_R provided
@@ -93,7 +93,7 @@ I:
 I -> R: (epub_I, ctxt_outer, registration_outer_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(priv_R, epub_I)
     K_0 = KDF(ss_dh_outer, tx0)
     (pub_I | ctxt_inner | registration_inner_aad | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
@@ -146,7 +146,7 @@ Inputs of R:
     
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(ss_dh_outer, tx0)
     if pqpk_R provided
@@ -160,7 +160,7 @@ I:
 I -> R: (epub_I, ctxt_outer, registration_outer_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(priv_R, epub_I)
     K_0 = KDF(ss_dh_outer)
     (vk_I | ctxt_inner | registration_inner_aad | sigC | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
@@ -211,7 +211,7 @@ Inputs of R (Responder):
 
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     dh_shared_secret_query = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(dh_shared_secret_query, tx0)
     ctxt_query <- AEAD.Encrypt(K_0, query_payload, query_aad)
@@ -219,7 +219,7 @@ I:
 I -> R: (epub_I, ctxt_query, query_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     dh_shared_secret_query = DH.Derive(priv_R, epub_I)
     K_0 = KDF(dh_shared_secret_query, tx0)
     query_payload = AEAD.Decrypt(K_0, ctxt_query, query_aad)
@@ -356,7 +356,9 @@ the protocol transcript.
 ### Versioning
 The first byte of every handshake message is the protocol numeric
 protocol version (currently `1`). Receivers reject messages with an
-unknown version before any cryptographic processing.
+unknown version before any cryptographic processing.  In `tx0`,
+`label` is the constant `libcrux-psq` and `version` is the protocol
+version, so the version is bound into all derived keys.
 
 ### (De)-Serialization
 Messages and primitive inputs, e.g. to hash functions or KDFs, in PSQ

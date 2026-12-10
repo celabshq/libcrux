@@ -74,7 +74,10 @@ use transcript::Transcript;
 use crate::{
     aead::{AEADError, AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::{types::PQSharedSecret, CiphersuiteName},
+        ciphersuite::{
+            types::{PQEncapsulationKey, PQSharedSecret},
+            CiphersuiteName,
+        },
         dhkem::{DHPrivateKey, DHPublicKey, DHSharedSecret},
         types::{Authenticator, ProvideAuthenticator, Signature, SignatureVerificationKey},
     },
@@ -199,10 +202,13 @@ pub(crate) fn write_output(payload: &[u8], out: &mut [u8]) -> Result<usize, Hand
 
 // K0 = KDF(g^xs, tx0)
 pub(super) fn derive_k0(
+    ciphersuite: CiphersuiteName,
     peer_pk: &DHPublicKey,
     own_pk: &DHPublicKey,
     own_sk: &DHPrivateKey,
+    responder_pq_pk: Option<PQEncapsulationKey>,
     ctx: &[u8],
+    outer_aad: &[u8],
     is_responder: bool,
     aead_type: AeadType,
 ) -> Result<(Transcript, AEADKeyNonce), HandshakeError> {
@@ -212,9 +218,23 @@ pub(super) fn derive_k0(
     }
 
     let tx0 = if is_responder {
-        transcript::tx0(ctx, own_pk, peer_pk)?
+        transcript::tx0(
+            ciphersuite,
+            ctx,
+            own_pk,
+            responder_pq_pk,
+            peer_pk,
+            outer_aad,
+        )?
     } else {
-        transcript::tx0(ctx, peer_pk, own_pk)?
+        transcript::tx0(
+            ciphersuite,
+            ctx,
+            peer_pk,
+            responder_pq_pk,
+            own_pk,
+            outer_aad,
+        )?
     };
     let ikm = K0Ikm {
         g_xs: &DHSharedSecret::derive(own_sk, peer_pk)?,

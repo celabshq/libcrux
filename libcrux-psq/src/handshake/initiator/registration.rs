@@ -61,10 +61,13 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         let initiator_ephemeral_keys = DHKeyPair::new(&mut rng)?;
 
         let (tx0, k0) = derive_k0(
+            ciphersuite.name(),
             ciphersuite.kex,
             &initiator_ephemeral_keys.pk,
             &initiator_ephemeral_keys.sk,
+            ciphersuite.peer_pq_encapsulation_key(),
             ctx,
+            outer_aad,
             false,
             ciphersuite.aead_type(),
         )?;
