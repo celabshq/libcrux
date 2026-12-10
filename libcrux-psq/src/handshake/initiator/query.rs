@@ -78,6 +78,10 @@ impl<'a> QueryInitiator<'a> {
         responder_msg: &HandshakeMessage,
     ) -> Result<ResponderQueryPayload, Error> {
         responder_msg.check_version()?;
+        // The responder answers under the query ciphersuite.
+        if responder_msg.ciphersuite != CiphersuiteName::query_ciphersuite() {
+            return Err(Error::UnsupportedCiphersuite);
+        }
         let tx2 = tx2(&self.tx0, &responder_msg.pk, responder_msg.aad.as_slice())?;
 
         let mut k2 = derive_k2_query_initiator(

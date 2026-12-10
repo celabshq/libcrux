@@ -215,6 +215,18 @@ fn query_initiator_survives_a_bad_response() {
         Err(HandshakeError::UnsupportedVersion(0x02))
     );
 
+    // The ciphersuite is the last byte of a handshake message.
+    assert_eq!(
+        query_with_bad_response(
+            |m| {
+                let last = m.len() - 1;
+                m[last] = m[last].wrapping_add(1);
+            },
+            4096
+        ),
+        Err(HandshakeError::UnsupportedCiphersuite)
+    );
+
     // Flip a byte of the cleartext response AAD.
     assert!(query_with_bad_response(
         |m| {
@@ -230,4 +242,15 @@ fn query_initiator_survives_a_bad_response() {
         query_with_bad_response(|_| {}, 4),
         Err(HandshakeError::OutputBufferShort)
     );
+}
+
+#[test]
+fn response_ciphersuite_must_match() {
+    let keys = keys();
+    // The ciphersuite is the last field of a handshake message.
+    let (first, _) = full_handshake(&keys, |m| {
+        let last = m.len() - 1;
+        m[last] = m[last].wrapping_add(1);
+    });
+    assert_eq!(first, Err(HandshakeError::UnsupportedCiphersuite));
 }

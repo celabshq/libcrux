@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) The responder hashes its PQ KEM key into `tx1` based on the
   negotiated ciphersuite instead of on whether a PQ ciphertext was received. PQ ciphersuite messages without PQ encapsulation (and vice versa) are rejected.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx0` now also hashes a protocol label, the protocol version, the  ciphersuite name, the responder PQ KEM key of the negotiated ciphersuite and the outer AAD.
-- [#XXX](https://github.com/celabshq/libcrux/pull/XXX):  (Breaking, transcript) `tx1` now also hashes the inner AAD.
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx1` now also hashes the inner AAD.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) `tx2` now also hashes the responder's AAD.
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, wire) Initiators restore their state when reading a response fails, so a valid response can still be processed afterwards.
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking) Initiator rejects response under different ciphersuite than first message. 
 
 ## [0.0.13] (2026-12-09)
 

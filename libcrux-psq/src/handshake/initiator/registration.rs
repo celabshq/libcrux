@@ -123,6 +123,10 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         state: &WaitingState,
     ) -> Result<(Transcript, AEADKeyNonce, Vec<u8>), Error> {
         responder_msg.check_version()?;
+        // The responder answers under the ciphersuite the initiator proposed.
+        if responder_msg.ciphersuite != self.ciphersuite.name() {
+            return Err(Error::UnsupportedCiphersuite);
+        }
 
         // Derive K2
         let tx2 = tx2(&state.tx1, &responder_msg.pk, responder_msg.aad.as_slice())?;
