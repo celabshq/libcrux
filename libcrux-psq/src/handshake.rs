@@ -85,7 +85,6 @@ use crate::{
 
 pub(crate) mod dhkem;
 pub(crate) mod initiator;
-// pub mod pqkem;
 pub(crate) mod responder;
 pub(crate) mod transcript;
 
