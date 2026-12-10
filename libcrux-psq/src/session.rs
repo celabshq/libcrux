@@ -16,7 +16,9 @@ pub use transport::Transport;
 use crate::{
     aead::{AEADError, AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::types::PQEncapsulationKey, dhkem::DHPublicKey, transcript::Transcript,
+        ciphersuite::types::PQEncapsulationKey,
+        dhkem::DHPublicKey,
+        transcript::{Transcript, PROTOCOL_VERSION},
         types::Authenticator,
     },
     session::session_key::derive_import_key,
@@ -47,6 +49,8 @@ pub enum SessionError {
     OutputBufferShort,
     /// An error arising during the import of an external secret
     Import,
+    /// The serialized session has an unsupported protocol version
+    UnsupportedVersion(u8),
 }
 
 impl From<AEADError> for SessionError {
@@ -96,6 +100,9 @@ pub(crate) enum SessionPrincipal {
 /// re-derive `Channel`s will result in nonce re-use with the potential
 /// for loss of confidentiality.
 pub struct Session {
+    /// The protocol version the session was derived under. This is the first
+    /// byte of the serialized session.
+    pub(crate) version: u8,
     /// Which handshake party holds the `Session`
     pub(crate) principal: SessionPrincipal,
     /// The long-term session key derived from the handshake
@@ -188,6 +195,7 @@ impl Session {
             .transpose()?;
 
         Ok(Self {
+            version: PROTOCOL_VERSION,
             principal: if is_initiator {
                 SessionPrincipal::Initiator
             } else {
@@ -409,6 +417,9 @@ impl Session {
         let session_binding = session_binding.into();
         let mut session =
             Session::tls_deserialize(&mut Cursor::new(bytes)).map_err(SessionError::Deserialize)?;
+        if session.version != PROTOCOL_VERSION {
+            return Err(SessionError::UnsupportedVersion(session.version));
+        }
         // The main session key is immediately expired since it
         // should not be used for transport encryption directly.
         session.session_key.key.expire();

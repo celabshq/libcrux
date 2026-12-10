@@ -3,7 +3,7 @@
 use libcrux_ml_kem::mlkem768::MlKem768KeyPair;
 use libcrux_psq::{
     handshake::{builders::*, ciphersuites::*, types::*, HandshakeError},
-    session::Session,
+    session::{Session, SessionBinding, SessionError},
     Channel, IntoSession,
 };
 
@@ -253,4 +253,31 @@ fn response_ciphersuite_must_match() {
         m[last] = m[last].wrapping_add(1);
     });
     assert_eq!(first, Err(HandshakeError::UnsupportedCiphersuite));
+}
+
+#[test]
+fn session_version_is_checked_on_deserialize() {
+    let keys = keys();
+    let (first, session) = full_handshake(&keys, |_| {});
+    first.unwrap();
+
+    let initiator_pk = Authenticator::Dh(keys.initiator_x25519.pk.clone());
+    let binding = || SessionBinding {
+        initiator_authenticator: &initiator_pk,
+        responder_ecdh_pk: &keys.responder_x25519.pk,
+        responder_pq_pk: Some(PQEncapsulationKey::MlKem(keys.responder_mlkem.public_key())),
+    };
+
+    let mut buf = vec![0u8; 4096];
+    let len = session.serialize(&mut buf, binding()).unwrap();
+    buf.truncate(len);
+
+    // The protocol version is the first byte of a serialized session.
+    assert_eq!(buf[0], 1);
+    assert!(Session::deserialize(&buf, binding()).is_ok());
+    buf[0] = 0xff;
+    assert_eq!(
+        Session::deserialize(&buf, binding()).err(),
+        Some(SessionError::UnsupportedVersion(0xff))
+    );
 }

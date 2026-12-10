@@ -354,11 +354,14 @@ A cryptographic hash function `hash` is used to keep a running hash of
 the protocol transcript.
 
 ### Versioning
-The first byte of every handshake message is the protocol numeric
+The first byte of every handshake message is the numeric
 protocol version (currently `1`). Receivers reject messages with an
 unknown version before any cryptographic processing.  In `tx0`,
 `label` is the constant `libcrux-psq` and `version` is the protocol
 version, so the version is bound into all derived keys.
+
+Serialized sessions also contain the protocol version byte and it is
+checked on deserialization.
 
 ### (De)-Serialization
 Messages and primitive inputs, e.g. to hash functions or KDFs, in PSQ
