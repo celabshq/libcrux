@@ -108,20 +108,22 @@ pub(crate) fn tx0(
     })
 }
 
-// tx1 = hash(1 | tx0 | g^c | [pkS] | [encap(pkS, SS)])
+// tx1 = hash(1 | tx0 | g^c | [pkS] | [encap(pkS, SS)] | inner_aad)
 // or
-// tx1 = hash(1 | tx0 | vk | [pkS] | [encap(pkS, SS)])
+// tx1 = hash(1 | tx0 | vk | [pkS] | [encap(pkS, SS)] | inner_aad)
 pub(crate) fn tx1(
     tx0: &Transcript,
     initiator_authenticator: &Authenticator,
     responder_pq_pk: Option<PQEncapsulationKey>,
     pq_encaps: &[u8],
+    inner_aad: &[u8],
 ) -> Result<Transcript, Error> {
     #[derive(TlsSerialize, TlsSize)]
     struct Transcript1InputsDh<'a> {
         initiator_authenticator: &'a Authenticator,
         responder_pq_pk: Option<PQEncapsulationKey<'a>>,
         pq_encaps: &'a [u8],
+        inner_aad: &'a [u8],
     }
 
     Transcript::add_hash::<TX1_DOMAIN_SEP>(
@@ -130,6 +132,7 @@ pub(crate) fn tx1(
             initiator_authenticator,
             pq_encaps,
             responder_pq_pk,
+            inner_aad,
         },
     )
 }
@@ -139,6 +142,7 @@ pub(crate) fn sign_tx1<'a>(
     authenticator: Auth<'a>,
     responder_pq_pk: Option<PQEncapsulationKey>,
     pq_encaps: &[u8],
+    inner_aad: &[u8],
     rng: &mut impl TryCryptoRng,
 ) -> Result<(Option<Signature>, Transcript), Error> {
     let tx1 = tx1(
@@ -146,6 +150,7 @@ pub(crate) fn sign_tx1<'a>(
         &Authenticator::from(authenticator),
         responder_pq_pk,
         pq_encaps,
+        inner_aad,
     )?;
 
     match authenticator {
@@ -159,9 +164,10 @@ pub(crate) fn verify_tx1(
     initiator_authenticator: &AuthMessage,
     responder_pq_pk: Option<PQEncapsulationKey>,
     pq_encaps: &[u8],
+    inner_aad: &[u8],
 ) -> Result<(Authenticator, Transcript), Error> {
     let authenticator = Authenticator::from(initiator_authenticator);
-    let tx1 = tx1(tx0, &authenticator, responder_pq_pk, pq_encaps)?;
+    let tx1 = tx1(tx0, &authenticator, responder_pq_pk, pq_encaps, inner_aad)?;
     match initiator_authenticator {
         AuthMessage::Dh(_dhpublic_key) => Ok((authenticator, tx1)),
         AuthMessage::Sig { vk, signature } => {

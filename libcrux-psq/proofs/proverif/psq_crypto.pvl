@@ -198,12 +198,12 @@ letfun libcrux_psq__handshake__transcript__tx0(
       extern__hash(None, (psq_ds0, psq_label, psq_version(), ciphersuite, context,
                           responder_pk, responder_pq_pk, initiator_pk, outer_aad)).
 
-(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps)
-     = hash(1 | tx0 | auth | [pqek] | [enc_pq]). *)
+(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps, inner_aad)
+     = hash(1 | tx0 | auth | [pqek] | [enc_pq] | inner_aad). *)
 letfun libcrux_psq__handshake__transcript__tx1(
         tx0v: bitstring, authenticator: bitstring,
-        responder_pq_pk: bitstring, pq_encaps: bitstring) =
-      extern__hash(Some(tx0v), (psq_ds1, authenticator, responder_pq_pk, pq_encaps)).
+        responder_pq_pk: bitstring, pq_encaps: bitstring, inner_aad: bitstring) =
+      extern__hash(Some(tx0v), (psq_ds1, authenticator, responder_pq_pk, pq_encaps, inner_aad)).
 
 (* ===========================================================================
    Registration mode crypto

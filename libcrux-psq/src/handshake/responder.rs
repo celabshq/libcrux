@@ -243,6 +243,7 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
             &initiator_inner_message.auth,
             self.working_pq_key(),
             initiator_inner_message.pq_encapsulation.as_slice(),
+            initiator_inner_message.aad.as_slice(),
         )?;
 
         let pq_shared_secret = pq_encapsulation_deserialized

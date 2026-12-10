@@ -172,6 +172,7 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
             self.ciphersuite.auth,
             self.ciphersuite.peer_pq_encapsulation_key(),
             &pq_encapsulation_serialized,
+            self.inner_aad,
             &mut self.rng,
         )?;
         let (k1, outer_ciphertext, outer_tag) = match self.ciphersuite.auth {

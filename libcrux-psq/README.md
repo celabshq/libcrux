@@ -84,7 +84,7 @@ I:
     K_0  = KDF(ss_dh_outer, tx0)
     if pqek_R provided
         (enc_pq, ss_pq) <- PQKEM.Encapsulate(pqek_R)
-    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq] | inner_aad)
     ss_dh_inner = DH.Derive(priv_I, pub_R)
     K_1 = KDF(K_0 | ss_dh_inner | [ss_pq], tx1)
     ctxt_inner <- AEAD.Encrypt(K_1, registration_payload, registration_inner_aad)
@@ -99,7 +99,7 @@ R:
     (pub_I | ctxt_inner | registration_inner_aad | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
     if enc_pq provided
         ss_pq <- PQKEM.Decapsulate(pqdk_R, enc_pq)
-    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq] | inner_aad)
     ss_dh_inner = DH.Derive(priv_R, pub_I)
     K_1 = KDF(K_0 | ss_dh_inner | [ss_pq], tx1)
     registration_payload = AEAD.Decrypt(K_1, ctxt_inner, registration_inner_aad)
@@ -151,7 +151,7 @@ I:
     K_0  = KDF(ss_dh_outer, tx0)
     if pqpk_R provided
         (enc_pq, ss_pq) <- PQKEM.Encapsulate(pqpk_S)
-    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq] | inner_aad)
     sigC = Sig.Sign(priv_I, tx1)
     K_1 = KDF(K_0 | [ss_pq], tx1 | sigC)
     ctxt_inner <- AEAD.Encrypt(K_1, registration_payload, registration_inner_aad)
@@ -164,7 +164,7 @@ R:
     ss_dh_outer = DH.Derive(priv_R, epub_I)
     K_0 = KDF(ss_dh_outer)
     (vk_I | ctxt_inner | registration_inner_aad | sigC | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
-    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq] | inner_aad)
     if !Sig.Verify(vk_I, tx1, sigC)
         abort
     if enc_pq provided
