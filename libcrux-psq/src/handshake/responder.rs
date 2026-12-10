@@ -16,7 +16,9 @@ use super::{
 use crate::{
     aead::{AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::{responder::ResponderCiphersuite, CiphersuiteName},
+        ciphersuite::{
+            responder::ResponderCiphersuite, types::PQEncapsulationKey, CiphersuiteName,
+        },
         derive_k1_sig,
         dhkem::DHKeyPair,
         transcript::verify_tx1,
@@ -170,6 +172,16 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         Ok((tx2, k2))
     }
 
+    /// The responder PQ key targeted by the working ciphersuite, if any.
+    fn working_pq_key(&self) -> Option<PQEncapsulationKey<'a>> {
+        match self.working_ciphersuite {
+            Some(ciphersuite) if ciphersuite.has_pq_responder_kem() => {
+                self.ciphersuite.own_pq_encapsulation_key()
+            }
+            _ => None,
+        }
+    }
+
     fn decrypt_outer_message(
         &self,
         initiator_outer_message: &HandshakeMessage,
@@ -214,14 +226,15 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         let pq_encapsulation_deserialized = working_ciphersuite
             .deserialize_encapsulation(initiator_inner_message.pq_encapsulation.as_ref())?;
 
+        // A PQ ciphersuite requires a PQ encapsulation and vice versa.
+        if pq_encapsulation_deserialized.is_some() != working_ciphersuite.has_pq_responder_kem() {
+            return Err(Error::InvalidMessage);
+        }
+
         let (authenticator, tx1) = verify_tx1(
             tx0,
             &initiator_inner_message.auth,
-            if pq_encapsulation_deserialized.is_some() {
-                self.ciphersuite.pq.encapsulation_key()
-            } else {
-                None
-            },
+            self.working_pq_key(),
             initiator_inner_message.pq_encapsulation.as_slice(),
         )?;
 

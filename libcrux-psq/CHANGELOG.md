@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, wire format) Handshake messages now starts with a protocol version byte
   (`1`). Unknown versions are rejected with the new `HandshakeError::UnsupportedVersion`.
+- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): (Breaking, transcript) The responder hashes its PQ KEM key into `tx1` based on the
+  negotiated ciphersuite instead of on whether a PQ ciphertext was received. PQ ciphersuite messages without PQ encapsulation (and vice versa) are rejected.
 
 ## [0.0.13] (2026-12-09)
 

@@ -178,25 +178,20 @@ letfun libcrux_psq__handshake__transcript__tx0(
         context: bitstring, responder_pk: bitstring, initiator_pk: bitstring) =
       extern__hash(None, (context, responder_pk, initiator_pk)).
 
-(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps)
-     = hash(1 | tx0 | auth | [pqek] | [enc_pq]).
-   The responder-PQ-key argument arrives in two shapes: the initiator passes the
-   raw `PqKemPublicKey::MlKem(pqek)` because hax dropped the `self.ciphersuite.pq
-   .into()` conversion in prepare_message_contents (same From/Into resolution bug
-   as Impl_2__from / the sig vk), while the responder passes the proper
-   `Some(PQEncapsulationKey::MlKem(pqek))` from `encapsulation_key()`. Both wrap
-   the same `pqek`, so we canonicalize to `pqek` before hashing — otherwise the
-   two tx1 (hence K_1) disagree and the inner decrypt fails. *)
+(* The responder PQ key as hashed into tx1: `Some(PQEncapsulationKey::MlKem(pqek))`
+   from both roles. The extraction does not define this constructor. *)
 fun libcrux_psq__handshake__ciphersuite__initiator__PqKemPublicKey__MlKem(bitstring): bitstring [data].
 fun libcrux_psq__handshake__ciphersuite__types__PQEncapsulationKey__MlKem(bitstring): bitstring [data].
-letfun pv_canon_pqpk(p: bitstring) =
-      let libcrux_psq__handshake__ciphersuite__initiator__PqKemPublicKey__MlKem(pqek) = p in pqek
-      else let Some(libcrux_psq__handshake__ciphersuite__types__PQEncapsulationKey__MlKem(pqek)) = p in pqek
-      else p.
+
+(* transcript::tx1(tx0, authenticator, responder_pq_pk, pq_encaps)
+     = hash(1 | tx0 | auth | [pqek] | [enc_pq]).
+   `responder_pq_pk` is the `Option<PQEncapsulationKey>` as passed by both
+   roles (the initiator via `peer_pq_encapsulation_key()`, the responder via
+   `own_pq_encapsulation_key()` iff the working ciphersuite is PQ). *)
 letfun libcrux_psq__handshake__transcript__tx1(
         tx0v: bitstring, authenticator: bitstring,
         responder_pq_pk: bitstring, pq_encaps: bitstring) =
-      extern__hash(Some(tx0v), (authenticator, pv_canon_pqpk(responder_pq_pk), pq_encaps)).
+      extern__hash(Some(tx0v), (authenticator, responder_pq_pk, pq_encaps)).
 
 (* ===========================================================================
    Registration mode crypto
