@@ -3,7 +3,8 @@
 use libcrux_ml_kem::mlkem768::MlKem768KeyPair;
 use libcrux_psq::{
     handshake::{builders::*, ciphersuites::*, types::*, HandshakeError},
-    Channel,
+    session::Session,
+    Channel, IntoSession,
 };
 
 const SUITE: CiphersuiteName = CiphersuiteName::X25519_MLKEM768_X25519_CHACHA20POLY1305_HKDFSHA256;
@@ -33,8 +34,8 @@ fn first_message<'a>(
     initiator_target: &'a MlKem768KeyPair,
     tamper: impl FnOnce(&mut [u8]),
 ) -> (
-    impl Channel<HandshakeError, libcrux_psq::handshake::HandshakeMessage> + 'a,
-    impl Channel<HandshakeError, libcrux_psq::handshake::HandshakeMessage> + 'a,
+    impl Channel<HandshakeError, libcrux_psq::handshake::HandshakeMessage> + IntoSession + 'a,
+    impl Channel<HandshakeError, libcrux_psq::handshake::HandshakeMessage> + IntoSession + 'a,
     Result<(usize, usize), HandshakeError>,
     Vec<u8>,
 ) {
@@ -116,4 +117,117 @@ fn pq_key_is_bound_into_transcript() {
     // outer message.
     let (_, _, result, _) = first_message(&keys, &keys.other_mlkem, |_| {});
     assert!(result.is_err());
+}
+
+/// Run the full handshake; `tamper` modifies the responder's reply. Returns the
+/// initiator's results for the tampered and (if the first failed) the intact reply.
+fn full_handshake(
+    keys: &Keys,
+    tamper: impl FnOnce(&mut Vec<u8>),
+) -> (Result<(usize, usize), HandshakeError>, Session) {
+    let (mut initiator, mut responder, result, _) =
+        first_message(keys, &keys.responder_mlkem, |_| {});
+    result.unwrap();
+
+    let mut reply = vec![0u8; 8192];
+    let len = responder.write_message(b"world", &mut reply).unwrap();
+    reply.truncate(len);
+    let mut bad = reply.clone();
+    tamper(&mut bad);
+
+    let mut out = vec![0u8; 4096];
+    let first = initiator.read_message(&bad, &mut out);
+    if first.is_err() {
+        // A failed read must leave the initiator able to process the real reply.
+        initiator.read_message(&reply, &mut out).unwrap();
+    }
+    (first, initiator.into_session().unwrap())
+}
+
+#[test]
+fn initiator_survives_a_bad_response() {
+    let keys = keys();
+    let (first, _) = full_handshake(&keys, |m| m[0] = 0x02);
+    assert_eq!(first, Err(HandshakeError::UnsupportedVersion(0x02)));
+
+    // Flip a byte of the cleartext response AAD: the AEAD tag and the
+    // transcript both cover it.
+    let (first, _) = full_handshake(&keys, |m| {
+        let pos = m.windows(4).position(|w| w == b"resp").unwrap();
+        m[pos] ^= 1;
+    });
+    assert!(first.is_err());
+}
+
+/// Run a query; `tamper` modifies the responder's reply, which the query
+/// initiator reads into a buffer of `out_len` bytes. Returns the result of
+/// that read, after checking that the initiator still accepts the intact reply.
+fn query_with_bad_response(
+    tamper: impl FnOnce(&mut Vec<u8>),
+    out_len: usize,
+) -> Result<(usize, usize), HandshakeError> {
+    let mut rng = rand::rng();
+    let responder_x25519 = DHKeyPair::new(&mut rng).unwrap();
+
+    let mut initiator = PrincipalBuilder::new(rand::rng())
+        .outer_aad(b"query")
+        .context(b"ctx")
+        .build_query_initiator(&responder_x25519.pk)
+        .unwrap();
+
+    let responder_suite =
+        CiphersuiteBuilder::new(CiphersuiteName::X25519_NONE_X25519_CHACHA20POLY1305_HKDFSHA256)
+            .longterm_x25519_keys(&responder_x25519)
+            .build_responder_ciphersuite()
+            .unwrap();
+    let mut responder = PrincipalBuilder::new(rand::rng())
+        .context(b"ctx")
+        .outer_aad(b"resp")
+        .recent_keys_upper_bound(10)
+        .build_responder(responder_suite)
+        .unwrap();
+
+    let mut msg = vec![0u8; 8192];
+    let len = initiator.write_message(b"question", &mut msg).unwrap();
+    let mut out = vec![0u8; 4096];
+    responder.read_message(&msg[..len], &mut out).unwrap();
+
+    let mut reply = vec![0u8; 8192];
+    let len = responder.write_message(b"answer", &mut reply).unwrap();
+    reply.truncate(len);
+    let mut bad = reply.clone();
+    tamper(&mut bad);
+
+    let mut first_out = vec![0u8; out_len];
+    let first = initiator.read_message(&bad, &mut first_out);
+    assert!(first.is_err(), "the tampered reply must be rejected");
+
+    // A failed read must leave the initiator able to process the real reply.
+    let (_, n) = initiator.read_message(&reply, &mut out).unwrap();
+    assert_eq!(&out[..n], b"answer");
+    first
+}
+
+#[test]
+fn query_initiator_survives_a_bad_response() {
+    assert_eq!(
+        query_with_bad_response(|m| m[0] = 0x02, 4096),
+        Err(HandshakeError::UnsupportedVersion(0x02))
+    );
+
+    // Flip a byte of the cleartext response AAD.
+    assert!(query_with_bad_response(
+        |m| {
+            let pos = m.windows(4).position(|w| w == b"resp").unwrap();
+            m[pos] ^= 1;
+        },
+        4096
+    )
+    .is_err());
+
+    // An intact reply that does not fit into the output buffer.
+    assert_eq!(
+        query_with_bad_response(|_| {}, 4),
+        Err(HandshakeError::OutputBufferShort)
+    );
 }

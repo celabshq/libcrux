@@ -90,11 +90,38 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         })
     }
 
+    /// Process the responder's message. On failure, the initiator state is
+    /// restored so that a (valid) response can still be processed.
     fn read_decoded_message(
         &mut self,
         responder_msg: &HandshakeMessage,
         state: Box<WaitingState>,
     ) -> Result<Vec<u8>, Error> {
+        match self.process_response(responder_msg, &state) {
+            Ok((tx2, k2, payload)) => {
+                self.state = RegistrationInitiatorState::ToTransport(
+                    ToTransportState {
+                        tx2,
+                        k2,
+                        initiator_authenticator: None,
+                        pq: self.ciphersuite.is_pq(),
+                    }
+                    .into(),
+                );
+                Ok(payload)
+            }
+            Err(e) => {
+                self.state = RegistrationInitiatorState::Waiting(state);
+                Err(e)
+            }
+        }
+    }
+
+    fn process_response(
+        &self,
+        responder_msg: &HandshakeMessage,
+        state: &WaitingState,
+    ) -> Result<(Transcript, AEADKeyNonce, Vec<u8>), Error> {
         responder_msg.check_version()?;
 
         // Derive K2
@@ -128,17 +155,7 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
             responder_msg.aad.as_slice(),
         )?;
 
-        self.state = RegistrationInitiatorState::ToTransport(
-            ToTransportState {
-                tx2,
-                k2,
-                initiator_authenticator: None,
-                pq: self.ciphersuite.is_pq(),
-            }
-            .into(),
-        );
-
-        Ok(registration_response.0.into())
+        Ok((tx2, k2, registration_response.0.into()))
     }
 
     fn read_state(&mut self) -> Result<Box<WaitingState>, Error> {
@@ -302,13 +319,12 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
         message_bytes: &[u8],
         out: &mut [u8],
     ) -> Result<(usize, usize), Error> {
-        let old_state = self.read_state()?;
-
         // Deserialize the message.
         let responder_msg = HandshakeMessage::tls_deserialize(&mut Cursor::new(&message_bytes))
             .map_err(Error::Deserialize)?;
         let bytes_deserialized = responder_msg.tls_serialized_len();
 
+        let old_state = self.read_state()?;
         let registration_response = self.read_decoded_message(&responder_msg, old_state)?;
 
         let out_bytes_written = write_output(&registration_response, out)?;
