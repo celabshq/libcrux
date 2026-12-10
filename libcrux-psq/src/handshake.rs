@@ -25,6 +25,8 @@ pub enum HandshakeError {
     PayloadTooLong,
     ChannelError,
     UnsupportedCiphersuite,
+    /// The message carries an unsupported protocol version.
+    UnsupportedVersion(u8),
     RateLimit,
     Storage,
     OtherError,
@@ -97,6 +99,8 @@ pub(crate) struct ToTransportState {
 #[derive(TlsDeserialize, TlsSize)]
 /// A PSQ handshake message.
 pub struct HandshakeMessage {
+    /// The protocol version, see [`transcript::PROTOCOL_VERSION`]
+    version: u8,
     /// A Diffie-Hellman KEM public key
     pk: DHPublicKey,
     /// The AEAD-encrypted message payload
@@ -107,6 +111,16 @@ pub struct HandshakeMessage {
     aad: Vec<u8>,
     /// The handshake ciphersuite for this message
     ciphersuite: CiphersuiteName,
+}
+
+impl HandshakeMessage {
+    /// Reject messages with an unsupported protocol version.
+    pub(crate) fn check_version(&self) -> Result<(), HandshakeError> {
+        if self.version != transcript::PROTOCOL_VERSION {
+            return Err(HandshakeError::UnsupportedVersion(self.version));
+        }
+        Ok(())
+    }
 }
 
 #[derive(TlsDeserialize, TlsSize)]
@@ -166,6 +180,7 @@ pub(crate) struct InnerMessageOut<'a> {
 #[derive(TlsSerialize, TlsSize)]
 /// A PSQ handshake message. (Serialization helper)
 pub(crate) struct HandshakeMessageOut<'a> {
+    version: u8,
     pk: &'a DHPublicKey,
     ciphertext: VLByteSlice<'a>,
     tag: [u8; 16], // XXX: implement Serialize for &[T; N]

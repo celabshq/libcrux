@@ -353,6 +353,11 @@ AEAD encryption keys are obtained using a key derivation function.
 A cryptographic hash function `hash` is used to keep a running hash of
 the protocol transcript.
 
+### Versioning
+The first byte of every handshake message is the protocol numeric
+protocol version (currently `1`). Receivers reject messages with an
+unknown version before any cryptographic processing.
+
 ### (De)-Serialization
 Messages and primitive inputs, e.g. to hash functions or KDFs, in PSQ
 are serialized using TLS codec as defined in RFC 8446. In our notation

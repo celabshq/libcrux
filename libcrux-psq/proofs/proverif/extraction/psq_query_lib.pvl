@@ -136,7 +136,8 @@ letfun mk_vlbytes(x: bitstring) = tls_codec__quic_vec__VLByteSlice__VLByteSlice(
 letfun mk_respout(x: bitstring) =
   libcrux_psq__handshake__responder__ResponderQueryPayloadOut__ResponderQueryPayloadOut(x).
 letfun mk_hsmsg(pk: bitstring, ct: bitstring, tag: bitstring, aad: bitstring, cs: bitstring) =
-  libcrux_psq__handshake__HandshakeMessage__HandshakeMessage(pk, ct, tag, aad, cs).
+  libcrux_psq__handshake__HandshakeMessage__HandshakeMessage(
+    libcrux_psq__handshake__transcript__PROTOCOL_VERSION(), pk, ct, tag, aad, cs).
 letfun query_cs() =
   libcrux_psq__handshake__ciphersuite__Impl__query_ciphersuite(rust_primitives__hax__Tuple0__Tuple0).
 letfun aead_chacha() = libcrux_psq__aead__AeadType__ChaCha20Poly1305().

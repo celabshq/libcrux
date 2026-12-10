@@ -9,7 +9,7 @@ use super::{
     derive_k0, derive_k1_dh,
     dhkem::{DHPrivateKey, DHPublicKey, DHSharedSecret},
     initiator::InitiatorInnerPayload,
-    transcript::{tx2, Transcript},
+    transcript::{tx2, Transcript, PROTOCOL_VERSION},
     write_output, HandshakeError as Error, HandshakeMessage, HandshakeMessageOut, K2IkmQuery,
     K2IkmRegistrationDh, ToTransportState,
 };
@@ -385,6 +385,8 @@ impl<'a, Rng: TryCryptoRng> Responder<'a, Rng> {
         &mut self,
         initiator_outer_message: &HandshakeMessage,
     ) -> Result<Vec<u8>, Error> {
+        initiator_outer_message.check_version()?;
+
         // Check that the ephemeral key was not in the most recent keys.
         self.check_rate_limit(&initiator_outer_message.pk)?;
 
@@ -447,6 +449,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for Responder<'a, R
             self.prepare_message_contents(payload)?;
 
         let out_msg = HandshakeMessageOut {
+            version: PROTOCOL_VERSION,
             pk: &responder_ephemeral_ecdh_pk,
             ciphertext: VLByteSlice(&message_contents.ciphertext),
             tag: message_contents.tag,
@@ -489,6 +492,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for Responder<'a, R
             self.prepare_message_contents(payload)?;
 
         Ok(HandshakeMessage {
+            version: PROTOCOL_VERSION,
             pk: responder_ephemeral_ecdh_pk,
             ciphertext: message_contents.ciphertext,
             tag: message_contents.tag,

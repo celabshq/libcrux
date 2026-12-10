@@ -7,6 +7,10 @@ pub const TX0_DOMAIN_SEP: u8 = 0;
 pub const TX1_DOMAIN_SEP: u8 = 1;
 pub const TX2_DOMAIN_SEP: u8 = 2;
 
+/// The PSQ handshake protocol version. It is the first byte of every
+/// handshake message.
+pub const PROTOCOL_VERSION: u8 = 1;
+
 use super::dhkem::DHPublicKey;
 use crate::handshake::{
     ciphersuite::{initiator::Auth, types::PQEncapsulationKey},

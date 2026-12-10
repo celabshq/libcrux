@@ -11,7 +11,7 @@ use crate::{
         derive_k0, derive_k1_dh, derive_k1_sig,
         dhkem::{DHKeyPair, DHPrivateKey, DHPublicKey, DHSharedSecret},
         responder::ResponderRegistrationPayload,
-        transcript::{sign_tx1, tx2, Transcript},
+        transcript::{sign_tx1, tx2, Transcript, PROTOCOL_VERSION},
         write_output, AuthMessageOut, HandshakeError as Error, HandshakeMessage,
         HandshakeMessageOut, InnerMessageOut, K2IkmRegistrationDh, K2IkmRegistrationSig,
         ToTransportState,
@@ -92,6 +92,8 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         responder_msg: &HandshakeMessage,
         state: Box<WaitingState>,
     ) -> Result<Vec<u8>, Error> {
+        responder_msg.check_version()?;
+
         // Derive K2
         let tx2 = tx2(&state.tx1, &responder_msg.pk)?;
         let mut k2 = match self.ciphersuite.auth {
@@ -267,6 +269,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
             self.prepare_message_contents(payload, &mut old_state)?;
 
         let msg = HandshakeMessageOut {
+            version: PROTOCOL_VERSION,
             pk: &old_state.initiator_ephemeral_keys.pk,
             ciphertext: VLByteSlice(&outer_ciphertext),
             tag: outer_tag,
@@ -319,6 +322,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
             self.prepare_message_contents(payload, &mut old_state)?;
 
         let message = HandshakeMessage {
+            version: PROTOCOL_VERSION,
             pk: old_state.initiator_ephemeral_keys.pk,
             ciphertext: outer_ciphertext,
             tag: outer_tag,

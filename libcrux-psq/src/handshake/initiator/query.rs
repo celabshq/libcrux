@@ -11,7 +11,7 @@ use crate::{
         derive_k0,
         dhkem::{DHKeyPair, DHPrivateKey, DHPublicKey, DHSharedSecret},
         responder::ResponderQueryPayload,
-        transcript::{tx2, Transcript},
+        transcript::{tx2, Transcript, PROTOCOL_VERSION},
         write_output, HandshakeError as Error, HandshakeMessage, HandshakeMessageOut, K2IkmQuery,
     },
     traits::Channel,
@@ -74,6 +74,7 @@ impl<'a> QueryInitiator<'a> {
         &self,
         responder_msg: &HandshakeMessage,
     ) -> Result<ResponderQueryPayload, Error> {
+        responder_msg.check_version()?;
         let tx2 = tx2(&self.tx0, &responder_msg.pk)?;
 
         let mut k2 = derive_k2_query_initiator(
@@ -121,6 +122,7 @@ impl<'a> Channel<Error, HandshakeMessage> for QueryInitiator<'a> {
         let (ciphertext, tag) = self.prepare_message_contents(payload)?;
 
         let msg = HandshakeMessageOut {
+            version: PROTOCOL_VERSION,
             pk: &self.initiator_ephemeral_keys.pk,
             ciphertext: VLByteSlice(&ciphertext),
             tag,
@@ -150,6 +152,7 @@ impl<'a> Channel<Error, HandshakeMessage> for QueryInitiator<'a> {
     ) -> Result<HandshakeMessage, Error> {
         let (ciphertext, tag) = self.prepare_message_contents(payload)?;
         Ok(HandshakeMessage {
+            version: PROTOCOL_VERSION,
             pk: self.initiator_ephemeral_keys.pk.clone(),
             ciphertext,
             tag,
