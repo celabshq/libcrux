@@ -5,10 +5,12 @@ use libcrux_curve448::field::{
     fe_add, fe_from_bytes, fe_inv, fe_mul, fe_mul_small, fe_sqr, fe_sub, fe_to_bytes, Fe,
 };
 use libcrux_curve448::scalar::Scalar;
+use libcrux_secrets::{Classify, Declassify, U64, U8};
 
 // Local rather than curve448's: a constant of another crate extracts as a computation.
-const ZERO: Fe = [0, 0, 0, 0, 0, 0, 0, 0];
-const ONE: Fe = [1, 0, 0, 0, 0, 0, 0, 0];
+// Public limbs; classify to get an `Fe`.
+const ZERO: [u64; 8] = [0, 0, 0, 0, 0, 0, 0, 0];
+const ONE: [u64; 8] = [1, 0, 0, 0, 0, 0, 0, 0];
 
 /// |d|, with d = -39081.
 const D_ABS: u64 = 39081;
@@ -33,35 +35,35 @@ const BASE_Y: [u8; 56] = [
 
 pub(crate) fn identity() -> Point {
     Point {
-        x: ZERO,
-        y: ONE,
-        z: ONE,
+        x: ZERO.classify(),
+        y: ONE.classify(),
+        z: ONE.classify(),
     }
 }
 
 pub(crate) fn base_point() -> Point {
     Point {
-        x: fe_from_bytes(&BASE_X),
-        y: fe_from_bytes(&BASE_Y),
-        z: ONE,
+        x: fe_from_bytes(&BASE_X.classify()),
+        y: fe_from_bytes(&BASE_Y.classify()),
+        z: ONE.classify(),
     }
 }
 
 fn fe_neg(a: &Fe) -> Fe {
-    fe_sub(&ZERO, a)
+    fe_sub(&ZERO.classify(), a)
 }
 
 /// `a` if `bit == 1`, else `b`, in constant time.
-fn select(bit: u64, a: &Fe, b: &Fe) -> Fe {
-    let mask = 0u64.wrapping_sub(bit);
-    let mut r = [0u64; 8];
+fn select(bit: U64, a: &Fe, b: &Fe) -> Fe {
+    let mask = bit.wrapping_neg();
+    let mut r = ZERO.classify();
     for i in 0..8 {
         r[i] = (a[i] & mask) | (b[i] & !mask);
     }
     r
 }
 
-fn point_select(bit: u64, a: &Point, b: &Point) -> Point {
+fn point_select(bit: U64, a: &Point, b: &Point) -> Point {
     Point {
         x: select(bit, &a.x, &b.x),
         y: select(bit, &a.y, &b.y),
@@ -107,7 +109,7 @@ pub(crate) fn scalar_mul(k: &Scalar, p: &Point) -> Point {
     let mut acc = identity();
     for n in 0..448usize {
         let i = 447 - n;
-        let bit = (k[i / 64] >> (i % 64)) & 1;
+        let bit = (k[i / 64] >> (i % 64)) & 1u64;
         acc = double(&acc);
         let sum = add(&acc, p);
         acc = point_select(bit, &sum, &acc);
@@ -115,29 +117,31 @@ pub(crate) fn scalar_mul(k: &Scalar, p: &Point) -> Point {
     acc
 }
 
-fn bytes_eq(a: &[u8; 56], b: &[u8; 56]) -> bool {
-    let mut acc = 0u8;
+/// Constant-time comparison. The result is declassified: only used on public data
+/// (decoding and the verification equation).
+fn bytes_eq(a: &[U8; 56], b: &[U8; 56]) -> bool {
+    let mut acc = 0u8.classify();
     for i in 0..56 {
         acc |= a[i] ^ b[i];
     }
-    acc == 0
+    acc.declassify() == 0
 }
 
-pub(crate) fn encode(p: &Point) -> [u8; 57] {
+pub(crate) fn encode(p: &Point) -> [U8; 57] {
     let zi = fe_inv(&p.z);
     let x = fe_to_bytes(&fe_mul(&p.x, &zi));
     let y = fe_to_bytes(&fe_mul(&p.y, &zi));
-    let mut out = [0u8; 57];
+    let mut out = [0u8; 57].classify();
     for i in 0..56 {
         out[i] = y[i];
     }
-    out[56] = (x[0] & 1) << 7;
+    out[56] = (x[0] & 1u8) << 7;
     out
 }
 
 /// `a^((p-3)/4)` where (p-3)/4 = 2^446 - 2^222 - 1 is public: 223 ones, a zero, 222 ones.
 fn pow_p3_div4(a: &Fe) -> Fe {
-    let mut r = ONE;
+    let mut r = ONE.classify();
     for s in 0..446usize {
         let i = 445 - s;
         r = fe_sqr(&r);
@@ -149,7 +153,8 @@ fn pow_p3_div4(a: &Fe) -> Fe {
 }
 
 /// Decode a point (RFC 8032, section 5.2.3). The flag says whether the encoding is valid; the
-/// point is only meaningful if it is. Not constant time: only used on public data.
+/// point is only meaningful if it is. Not constant time: only used on public data (verification
+/// keys and the R half of signatures), so it declassifies the values it branches on.
 pub(crate) fn decode(bytes: &[u8; 57]) -> (bool, Point) {
     // Bits 448..=454 must be zero, otherwise y >= 2^448 > p.
     let mut ok = (bytes[56] & 0x7f) == 0;
@@ -158,11 +163,12 @@ pub(crate) fn decode(bytes: &[u8; 57]) -> (bool, Point) {
     for i in 0..56 {
         yb[i] = bytes[i];
     }
+    let yb = yb.classify();
     let y = fe_from_bytes(&yb);
     ok = ok && bytes_eq(&fe_to_bytes(&y), &yb);
     let y2 = fe_sqr(&y);
-    let u = fe_sub(&y2, &ONE);
-    let v = fe_sub(&fe_neg(&fe_mul_small(&y2, D_ABS)), &ONE);
+    let u = fe_sub(&y2, &ONE.classify());
+    let v = fe_sub(&fe_neg(&fe_mul_small(&y2, D_ABS)), &ONE.classify());
     // x = u^3 v (u^5 v^3)^((p-3)/4)
     let u2 = fe_sqr(&u);
     let u3 = fe_mul(&u2, &u);
@@ -170,7 +176,7 @@ pub(crate) fn decode(bytes: &[u8; 57]) -> (bool, Point) {
     let v3 = fe_mul(&fe_sqr(&v), &v);
     let x = fe_mul(&fe_mul(&u3, &v), &pow_p3_div4(&fe_mul(&u5, &v3)));
     ok = ok && bytes_eq(&fe_to_bytes(&fe_mul(&v, &fe_sqr(&x))), &fe_to_bytes(&u));
-    let xb = fe_to_bytes(&x);
+    let xb = fe_to_bytes(&x).declassify();
     let mut acc = 0u8;
     for i in 0..56 {
         acc |= xb[i];
@@ -178,7 +184,14 @@ pub(crate) fn decode(bytes: &[u8; 57]) -> (bool, Point) {
     // x = 0 with the sign bit set is not a valid encoding.
     ok = ok && !(acc == 0 && x0 == 1);
     let x = if (xb[0] & 1) != x0 { fe_neg(&x) } else { x };
-    (ok, Point { x, y, z: ONE })
+    (
+        ok,
+        Point {
+            x,
+            y,
+            z: ONE.classify(),
+        },
+    )
 }
 
 /// Projective equality.

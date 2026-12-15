@@ -18,6 +18,8 @@ libcrux-poly1305.workspace = true
 libcrux-chacha20poly1305.workspace = true
 libcrux-curve25519.workspace = true
 libcrux-ed25519.workspace = true
+libcrux-curve448.workspace = true
+libcrux-ed448.workspace = true
 libcrux-p256 = { workspace = true, features = ["expose-hacl"] }
 libcrux-rsa = { workspace = true, features = ["expose-hacl"] }
 libcrux-sha2.workspace = true
@@ -59,6 +61,14 @@ path = "src/bin/curve25519.rs"
 [[bin]]
 name = "ed25519"
 path = "src/bin/ed25519.rs"
+
+[[bin]]
+name = "curve448"
+path = "src/bin/curve448.rs"
+
+[[bin]]
+name = "ed448"
+path = "src/bin/ed448.rs"
 
 [[bin]]
 name = "p256"

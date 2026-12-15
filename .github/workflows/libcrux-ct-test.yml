@@ -57,6 +57,12 @@ jobs:
       - name: Run valgrind Ed25519
         run: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes target/release-debug/ed25519
 
+      - name: Run valgrind X448
+        run: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes target/release-debug/curve448
+
+      - name: Run valgrind Ed448
+        run: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes target/release-debug/ed448
+
       - name: Run valgrind P-256
         run: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes target/release-debug/p256
 
