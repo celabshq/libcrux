@@ -8,7 +8,7 @@ const RAND_LEN: usize = DK_LEN;
 const SECRET_LEN: usize = DK_LEN;
 const PUBLIC_LEN: usize = EK_LEN;
 
-use libcrux_secrets::{Classify, Declassify, DeclassifyRef, DeclassifyRefMut, U8};
+use libcrux_secrets::{Classify, Declassify, U8};
 
 impl libcrux_traits::ecdh::arrayref::EcdhArrayref<RAND_LEN, SECRET_LEN, PUBLIC_LEN> for X448 {
     fn generate_secret(
@@ -16,7 +16,7 @@ impl libcrux_traits::ecdh::arrayref::EcdhArrayref<RAND_LEN, SECRET_LEN, PUBLIC_L
         rand: &[U8; RAND_LEN],
     ) -> Result<(), libcrux_traits::ecdh::arrayref::GenerateSecretError> {
         *secret = *rand;
-        clamp(secret.declassify_ref_mut());
+        clamp(secret);
 
         Ok(())
     }
@@ -27,7 +27,8 @@ impl libcrux_traits::ecdh::arrayref::EcdhArrayref<RAND_LEN, SECRET_LEN, PUBLIC_L
     ) -> Result<(), libcrux_traits::ecdh::arrayref::SecretToPublicError> {
         // Not `crate::secret_to_public`: inside this method the Lean extraction would resolve that
         // name to the method itself.
-        *public = crate::ladder::x448(secret.declassify_ref(), &crate::ladder::BASE_POINT);
+        // The public key is public by definition.
+        *public = crate::ladder::x448(secret, &crate::ladder::BASE_POINT.classify()).declassify();
         Ok(())
     }
 
@@ -36,12 +37,8 @@ impl libcrux_traits::ecdh::arrayref::EcdhArrayref<RAND_LEN, SECRET_LEN, PUBLIC_L
         public: &[u8; PUBLIC_LEN],
         secret: &[U8; SECRET_LEN],
     ) -> Result<(), libcrux_traits::ecdh::arrayref::DeriveError> {
-        ecdh(
-            derived.declassify_ref_mut(),
-            public,
-            secret.declassify_ref(),
-        )
-        .map_err(|_| libcrux_traits::ecdh::arrayref::DeriveError::Unknown)
+        ecdh(derived, public, secret)
+            .map_err(|_| libcrux_traits::ecdh::arrayref::DeriveError::Unknown)
     }
 
     fn validate_secret(
@@ -52,6 +49,8 @@ impl libcrux_traits::ecdh::arrayref::EcdhArrayref<RAND_LEN, SECRET_LEN, PUBLIC_L
             all_zero |= secret[i];
         }
 
+        // Whether the key is zero is public: such a key is rejected.
+        libcrux_secrets::mem_requests::ct_declassify(&all_zero);
         (all_zero.declassify() != 0)
             .then_some(())
             .ok_or(libcrux_traits::ecdh::arrayref::ValidateSecretError::InvalidSecret)

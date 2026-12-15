@@ -1,4 +1,5 @@
 use libcrux_curve448::{ecdh, secret_to_public};
+use libcrux_secrets::{Classify, Declassify};
 
 fn h(s: &str) -> [u8; 56] {
     let mut o = [0u8; 56];
@@ -8,10 +9,22 @@ fn h(s: &str) -> [u8; 56] {
     o
 }
 
+/// `ecdh` on public test data: classify the scalar, declassify the result.
+fn dh(u: &[u8; 56], k: &[u8; 56]) -> Result<[u8; 56], libcrux_curve448::Error> {
+    let mut out = [0u8; 56].classify();
+    ecdh(&mut out, u, &k.classify()).map(|_| out.declassify())
+}
+
 fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
-    let mut out = [0u8; 56];
-    let _ = ecdh(&mut out, u, k);
-    out
+    let mut out = [0u8; 56].classify();
+    let _ = ecdh(&mut out, u, &k.classify());
+    out.declassify()
+}
+
+fn public(sk: &[u8; 56]) -> [u8; 56] {
+    let mut p = [0u8; 56];
+    secret_to_public(&mut p, &sk.classify());
+    p
 }
 
 #[test]
@@ -47,21 +60,14 @@ fn section_6_2_dh() {
     let b = h("1c306a7ac2a0e2e0990b294470cba339e6453772b075811d8fad0d1d6927c120bb5ee8972b0d3e21374c9c921b09d1b0366f10b65173992d");
     let b_pub = h("3eb7a829b0cd20f5bcfc0b599b6feccf6da4627107bdb0d4f345b43027d8b972fc3e34fb4232a13ca706dcb57aec3dae07bdc1c67bf33609");
     let shared = h("07fff4181ac6cc95ec1c16a94a0f74d12da232ce40a77552281d282bb60c0b56fd2464c335543936521c24403085d59a449a5037514a879d");
-    let mut p = [0u8; 56];
-    secret_to_public(&mut p, &a);
-    assert_eq!(p, a_pub);
-    secret_to_public(&mut p, &b);
-    assert_eq!(p, b_pub);
-    let mut s = [0u8; 56];
-    ecdh(&mut s, &b_pub, &a).ok().unwrap();
-    assert_eq!(s, shared);
-    ecdh(&mut s, &a_pub, &b).ok().unwrap();
-    assert_eq!(s, shared);
+    assert_eq!(public(&a), a_pub);
+    assert_eq!(public(&b), b_pub);
+    assert_eq!(dh(&b_pub, &a).ok().unwrap(), shared);
+    assert_eq!(dh(&a_pub, &b).ok().unwrap(), shared);
 }
 
 #[test]
 fn zero_output_rejected() {
     let k = h("9a8f4925d1519f5775cf46b04b5800d4ee9ee8bae8bc5565d498c28dd9c9baf574a9419744897391006382a6f127ab1d9ac2d8c0a598726b");
-    let mut s = [0u8; 56];
-    assert!(ecdh(&mut s, &[0u8; 56], &k).is_err());
+    assert!(dh(&[0u8; 56], &k).is_err());
 }

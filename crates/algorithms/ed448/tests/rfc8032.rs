@@ -1,6 +1,7 @@
 //! RFC 8032 sections 7.4 and 7.5 test vectors.
 
 use libcrux_ed448::*;
+use libcrux_secrets::Classify;
 
 struct Vector {
     name: &'static str,
@@ -122,7 +123,7 @@ fn arr<const N: usize>(s: &str) -> [u8; N] {
 fn rfc8032_vectors() {
     assert_eq!(VECTORS.len(), 11);
     for v in VECTORS {
-        let sk: [u8; 57] = arr(v.sk);
+        let sk = arr::<57>(v.sk).classify();
         let pk: [u8; 57] = arr(v.pk);
         let sig: [u8; 114] = arr(v.sig);
         let msg = hex::decode(v.msg).unwrap();

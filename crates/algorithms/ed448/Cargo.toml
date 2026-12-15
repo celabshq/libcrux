@@ -12,6 +12,7 @@ repository.workspace = true
 
 [dependencies]
 libcrux-curve448 = { workspace = true, features = ["scalar"] }
+libcrux-secrets.workspace = true
 libcrux-sha3.workspace = true
 rand_core = { version = "0.10", optional = true, default-features = false }
 tls_codec = { workspace = true, optional = true }
@@ -19,6 +20,11 @@ tls_codec = { workspace = true, optional = true }
 [features]
 rand = ["dep:rand_core"]
 codec = ["tls_codec/std"]
+# Checking secret independence
+check-secret-independence = [
+    "libcrux-secrets/check-secret-independence",
+    "libcrux-curve448/check-secret-independence",
+]
 
 [dev-dependencies]
 hex = "0.4.3"
