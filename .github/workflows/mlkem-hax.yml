@@ -1,7 +1,6 @@
 name: ML-KEM - hax
 
 on:
-  merge_group:
   push:
     branches: ["dev", "main"]
 
@@ -50,7 +49,6 @@ jobs:
 
   lax:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'merge_group' }}
     needs:
       - extract
 

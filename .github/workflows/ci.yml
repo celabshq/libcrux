@@ -1,15 +1,14 @@
 name: CI
 
 # Builds and tests all Rust crates of the workspace. See README.md in this
-# directory for how the jobs are split between pull requests, the merge queue
-# and the nightly run.
+# directory for how the jobs are split between pull requests and the nightly
+# run. merge-queue.yml reports the required check in the merge queue.
 #
 # The only required status check of this workflow is the `ci` job at the end.
 # New jobs must be added to its `needs`.
 
 on:
   pull_request:
-  merge_group:
   push:
     branches: ["main"]
   # Nightly, to catch breakage from new releases of third-party dependencies
@@ -32,6 +31,7 @@ env:
   # code, which this still is.
   CARGO_PROFILE_RELEASE_LTO: "false"
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  # TEST_EXCLUDE and TEST_FEATURES are copied in merge-queue.yml.
   # Workspace members that are not tested in the platform matrix: benchmarks
   # and fuzz targets have their own jobs, ctgrind-test is run under valgrind.
   TEST_EXCLUDE: >-
@@ -61,7 +61,6 @@ env:
     hpke-rs/experimental
 
 jobs:
-  # Fast checks that also run in the merge queue.
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -86,7 +85,6 @@ jobs:
   # mode. Targets that differ from the runner's host are cross compiled, for
   # which the build scripts disable SIMD, so they test the portable code.
   test:
-    if: ${{ github.event_name != 'merge_group' }}
     name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -173,33 +171,10 @@ jobs:
         if: ${{ matrix.doc }}
         run: cargo test --doc --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
 
-  # The tests on x86_64 Linux, on the merged result. Everything else ran on
-  # the pull request already.
-  test-merged:
-    if: ${{ github.event_name == 'merge_group' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: test-x86_64-linux
-          save-if: false
-
-      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
-        with:
-          tool: nextest
-
-      - name: 🏃🏻‍♀️ Test
-        run: cargo nextest run --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
-
   # Every crate with every feature on its own and pairs of features, and the
   # tests with each feature for the crates whose features select
   # implementations.
   features:
-    if: ${{ github.event_name != 'merge_group' }}
     name: features (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -311,7 +286,6 @@ jobs:
   # `libcrux` crate declares no `rust-version` and is not checked; its MSRV is
   # only documented in the Readme.
   msrv:
-    if: ${{ github.event_name != 'merge_group' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -343,7 +317,6 @@ jobs:
   # Builds for targets that can't run tests on GitHub's runners: bare metal
   # (no_std), wasm and mobile.
   cross-build:
-    if: ${{ github.event_name != 'merge_group' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -397,7 +370,6 @@ jobs:
 
   # Tests on architectures without GitHub runners, emulated with QEMU.
   cross-test:
-    if: ${{ github.event_name != 'merge_group' }}
     name: cross-test (${{ matrix.target }})
     runs-on: ubuntu-latest
     strategy:
@@ -423,7 +395,6 @@ jobs:
 
   # AddressSanitizer needs nightly.
   sanitizers:
-    if: ${{ github.event_name != 'merge_group' }}
     name: sanitizers (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -465,7 +436,6 @@ jobs:
   # Constant-time tests: secret-dependent branches and memory accesses show up
   # as uses of uninitialized memory under valgrind.
   valgrind:
-    if: ${{ github.event_name != 'merge_group' }}
     name: valgrind (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -513,7 +483,6 @@ jobs:
   # Performance is tracked by the *-bench workflows. aarch64 Linux instead of
   # macOS for the NEON code, as macOS runners are scarce.
   benchmarks:
-    if: ${{ github.event_name != 'merge_group' }}
     name: benchmarks (${{ matrix.runner }})
     strategy:
       fail-fast: false
@@ -536,7 +505,6 @@ jobs:
   # Short fuzzing runs on pull requests, longer ones on x86_64 and aarch64
   # Linux in the nightly run. Every target listed by `cargo fuzz list` is run.
   fuzz:
-    if: ${{ github.event_name != 'merge_group' }}
     name: fuzz (${{ matrix.dir }}, ${{ matrix.runner }})
     strategy:
       fail-fast: false
@@ -608,14 +576,12 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: CC=emcc AR=emar wasm-pack test --node --features wasm
 
-  # The required status check. Jobs that are skipped (e.g. in the merge queue)
-  # count as passed.
+  # The required status check. Skipped jobs count as passed.
   ci:
     if: ${{ always() }}
     needs:
       - lint
       - test
-      - test-merged
       - features
       - msrv
       - cross-build

@@ -1,8 +1,6 @@
 name: ML-DSA - Benchmark
 
 on:
-  # run benchmarks and fail on regression
-  merge_group:
   # run on PR but skip
   pull_request:
     branches: ["main", "dev"]

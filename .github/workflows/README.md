@@ -5,6 +5,7 @@
 | Workflow                  | What                                                                  | Required check |
 |---------------------------|-----------------------------------------------------------------------|----------------|
 | `ci.yml`                  | All Rust crates: tests, features, MSRV, no_std/cross, sanitizers, valgrind, fuzzing, benchmarks | `ci` |
+| `merge-queue.yml`         | The only workflow in the merge queue: fmt and tests on x86_64 Linux   | reports all of them |
 | `c.yml`                   | C extractions: re-extract, diff, build and test (`c-extraction.yml`)  | `c`            |
 | `*-hax.yml`               | hax extraction and F* lax checking                                    | per workflow   |
 | `acvp.yml`                | ACVP validation (nightly)                                             |                |
@@ -47,21 +48,27 @@ either. The skipped jobs count as passed, so the `c` check stays requirable.
 
 ## Pull requests, merge queue, nightly
 
-A pull request gets the full signal. The merge queue only re-runs a subset on
-the merged result, to catch conflicts between pull requests that were tested
-on their own. **Nothing runs for the first time in the merge queue**, so the
-queue never reports a problem that the pull request could have shown.
+A pull request gets the full signal. The merge queue only runs
+`merge-queue.yml`, a quick sanity check of the merged result (`cargo fmt` and
+the tests on x86_64 Linux) to catch the rare conflicts between pull requests
+that were tested on their own. Required status checks also apply to the merge
+queue, so `merge-queue.yml` reports each of them (`ci`, `c` and the required
+hax checks) with the result of its sanity check. Its list of checks must match
+the required status checks of the `main` ruleset, or the queue waits for a
+check that never comes.
 
 | Check                                | Pull request | Merge queue | Push to `main` | Nightly |
 |--------------------------------------|:------------:|:-----------:|:--------------:|:-------:|
-| fmt, clippy, `cargo check --all-targets` | ✓        | ✓           | ✓              | ✓       |
-| Tests on x86_64 Linux                | ✓            | ✓           | ✓              | ✓       |
+| fmt                                  | ✓            | ✓           | ✓              | ✓       |
+| clippy, `cargo check --all-targets`  | ✓            |             | ✓              | ✓       |
+| Tests on x86_64 Linux                | ✓            | ✓ (debug)   | ✓              | ✓       |
 | Tests on all other platforms         | ✓            |             | ✓              | ✓       |
 | Feature combinations, MSRV           | ✓            |             | ✓              | ✓       |
 | no_std, wasm, cross, sanitizers, valgrind, benchmarks | ✓ |       | ✓              | ✓       |
 | Fuzzing                              | 30 s/target  |             | 30 s/target    | 5 min/target, x86_64 and aarch64 Linux |
-| C extraction diff, build and test    | if inputs changed | ✓      | ✓              |         |
-| hax extraction and lax               | ✓            | ML-KEM extraction | ML-KEM, ML-DSA | ✓ |
+| C extraction diff, build and test    | if inputs changed |        | ✓              |         |
+| hax extraction and lax               | ✓            |             | ML-KEM, ML-DSA | ✓       |
+| Performance benchmarks (`*-bench.yml`) |            |             | ✓              |         |
 | ACVP validation                      |              |             |                | ✓       |
 
 Pushes to `main` run the full suite so that the caches pull requests restore

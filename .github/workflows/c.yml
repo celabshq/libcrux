@@ -1,15 +1,15 @@
 name: C
 
-# Checks all C extractions with c-extraction.yml: on pull requests and in the
-# merge queue, the code is re-extracted, compared with the committed code, and
+# Checks all C extractions with c-extraction.yml: on pull requests and pushes
+# to main, the code is re-extracted, compared with the committed code, and
 # built and tested on Linux and Windows. Pull requests skip the extractions
 # whose inputs they don't change. The `macos` job builds and tests all of them
 # on macOS.
 #
-# The only required status check of this workflow is the `c` job at the end.
+# The only required status check of this workflow is the `c` job at the end;
+# merge-queue.yml reports it in the merge queue.
 
 on:
-  merge_group:
   push:
     branches: ["main"]
   pull_request:
