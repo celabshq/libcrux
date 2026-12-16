@@ -75,7 +75,6 @@ jobs:
       matrix:
         check:
           - ci
-          - c
           - mldsa-extract-hax-status
           - mldsa-lax-hax-status
           - mlkem-lax-hax-status

@@ -1,26 +1,21 @@
 name: C
 
-# Checks all C extractions with c-extraction.yml: on pull requests and pushes
-# to main, the code is re-extracted, compared with the committed code, and
-# built and tested on Linux and Windows. Pull requests skip the extractions
-# whose inputs they don't change. The `macos` job builds and tests all of them
-# on macOS.
+# Checks all C extractions with c-extraction.yml: the code is re-extracted,
+# compared with the committed code, and built and tested on Linux and Windows.
+# The `macos` job builds and tests all of them on macOS.
 #
-# The only required status check of this workflow is the `c` job at the end;
-# merge-queue.yml reports it in the merge queue.
+# Only on pushes to main, not on pull requests: a pull request may break the
+# C extraction, which is then fixed later. This is not a required check.
 
 on:
   push:
     branches: ["main"]
-  pull_request:
   workflow_dispatch:
 
-# The extract job pulls the CI image from ghcr.io, the setup job lists the
-# files changed by a pull request.
+# The extract job pulls the CI image from ghcr.io.
 permissions:
   contents: read
   packages: read
-  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -41,12 +36,10 @@ jobs:
     with:
       extraction: ${{ matrix.extraction }}
 
-  # All extractions in one job, as macOS runners are scarce, and only if any
-  # of them was checked. This builds the committed code: the extraction jobs
-  # already fail if it differs from a fresh extraction.
+  # All extractions in one job, as macOS runners are scarce. This builds the
+  # committed code: the extraction jobs already fail if it differs from a
+  # fresh extraction.
   macos:
-    needs: [extraction]
-    if: ${{ !cancelled() && needs.extraction.outputs.ran == 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -79,25 +72,15 @@ jobs:
             exit 1
           fi
 
-  # The committed C++ header-only ML-KEM on a big-endian architecture. On pull
-  # requests, only when that code or this workflow changed.
+  # The committed C++ header-only ML-KEM on a big-endian architecture.
   s390x:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dorny/paths-filter@v4
-        id: changes
-        if: ${{ github.event_name == 'pull_request' }}
-        with:
-          filters: |
-            s390x:
-              - "libcrux-ml-kem/extracts/cpp_header_only/generated/**"
-              - ".github/workflows/c.yml"
       - uses: uraimo/run-on-arch-action@v3
         name: Run
-        if: ${{ github.event_name != 'pull_request' || steps.changes.outputs.s390x == 'true' }}
         with:
           arch: s390x
           distro: ubuntu22.04
@@ -114,7 +97,7 @@ jobs:
             cmake --build build
             ./build/Debug/ml_kem_test768
 
-  # The required status check.
+  # The overall result, as a single status (e.g. for a notification).
   c:
     if: ${{ always() }}
     needs: [extraction, macos, s390x]
