@@ -254,25 +254,8 @@ fn validate_scalar_(scalar: &[u8; 48]) -> Result<(), Error> {
         .map_err(|_| Error::InvalidScalar)
 }
 
-/// Validate a P384 secret key or nonce (scalar).
-fn validate_scalar_slice(scalar: &[u8]) -> Result<[u8; 48], Error> {
-    if scalar.is_empty() {
-        return Err(Error::InvalidScalar);
-    }
-
-    let mut private = [0u8; 48];
-    // Force the length of `sk` to 48 bytes.
-    let sk_len = if scalar.len() >= 48 { 48 } else { scalar.len() };
-    for i in 0..sk_len {
-        private[47 - i] = scalar[scalar.len() - 1 - i];
-    }
-
-    validate_scalar_(&private).map(|_| private)
-}
-
 fn validate_private_key_slice(scalar: &[u8]) -> Result<PrivateKey, Error> {
-    let private = validate_scalar_slice(scalar)?;
-    libcrux_p384::PrivateKey::try_from(private.as_slice())
+    libcrux_p384::PrivateKey::try_from(scalar)
         .map(PrivateKey)
         .map_err(|_| Error::InvalidScalar)
 }
