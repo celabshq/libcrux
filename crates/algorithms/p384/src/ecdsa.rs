@@ -101,6 +101,8 @@ pub fn ecdsa_verify(
     r: &[u8; FP_NUM_BYTES],
     s: &[u8; FP_NUM_BYTES],
 ) -> Result<(), EcdsaError> {
+    // XXX: Optimization potential in using non-ct arithmetic and
+    // avoiding some unnecessary reductions.
     if !(is_valid_scalar(r) && is_valid_scalar(s)) {
         return Err(EcdsaError::InvalidSignature);
     }
