@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [#XXX](https://github.com/celabshq/libcrux/pull/XXX): ECDSA signing and verification over pre-hashed messages (`ecdsa_sign`, `ecdsa_verify`, `EcdsaError`).
+- [#1705](https://github.com/celabshq/libcrux/pull/1705): ECDSA signing and verification over pre-hashed messages (`ecdsa_sign`, `ecdsa_verify`, `EcdsaError`).
 
 ## [0.0.3] (2026-12-09)
 
