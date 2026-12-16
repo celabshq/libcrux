@@ -15,7 +15,7 @@
 //! // Construct key types
 //! let pk = PublicKey::try_from(pk_bytes).unwrap();
 //! let sk = PrivateKey::try_from(sk_bytes).unwrap();
-//! let shared_secret: SharedSecret = pk.ecdh(&sk);
+//! let shared_secret: SharedSecret = pk.ecdh(&sk).unwrap();
 //!
 //! // or derive the exported shared secret directly
 //! let shared_secret_direct = libcrux_p384::derive_ecdh(sk_bytes, pk_bytes).unwrap();
@@ -78,5 +78,5 @@ pub fn derive_ecdh(sk_bytes: &[u8], pk_bytes: &[u8]) -> Result<SharedSecret, Ecd
     let sk = PrivateKey::try_from(sk_bytes)?;
     let pk = PublicKey::try_from(pk_bytes)?;
 
-    Ok(pk.ecdh(&sk))
+    pk.ecdh(&sk)
 }

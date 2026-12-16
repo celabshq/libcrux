@@ -19,7 +19,7 @@ fn test_secret_to_public() {
     let sk = PrivateKey::try_from(&black_box([0x42u8; 48])[..]).unwrap();
     classify(sk.as_ref());
 
-    let pk = PublicKey::from(&sk);
+    let pk = PublicKey::try_from(&sk).unwrap();
     let mut pk_bytes = [0u8; 97];
     pk.to_uncompressed(&mut pk_bytes);
     declassify(&pk_bytes);
@@ -29,12 +29,12 @@ fn test_secret_to_public() {
 #[inline(never)]
 fn test_ecdh() {
     let their_sk = PrivateKey::try_from(&black_box([0x24u8; 48])[..]).unwrap();
-    let their_pk = PublicKey::from(&their_sk);
+    let their_pk = PublicKey::try_from(&their_sk).unwrap();
 
     let sk = PrivateKey::try_from(&black_box([0x42u8; 48])[..]).unwrap();
     classify(sk.as_ref());
 
-    let ss = their_pk.ecdh(&sk);
+    let ss = their_pk.ecdh(&sk).unwrap();
     declassify(ss.as_ref());
     println!("p384 ecdh: {:02x?}", &ss.as_ref()[..4]);
 }

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [#1705](https://github.com/celabshq/libcrux/pull/1705): ECDSA signing and verification over pre-hashed messages (`ecdsa_sign`, `ecdsa_verify`, `EcdsaError`).
 
+### Changed
+
+- [#1705](https://github.com/celabshq/libcrux/pull/1705): `PublicKey::ecdh` returns `Result<SharedSecret, EcdhError>`, and `From<&PrivateKey> for PublicKey` is now `TryFrom<&PrivateKey>`. Both return an error instead of panicking if the result is the point at infinity, which cannot happen for valid keys.
+
 ## [0.0.3] (2026-12-09)
 
 ### Changed

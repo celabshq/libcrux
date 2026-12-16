@@ -83,13 +83,13 @@ mod p384 {
     /// [`PrivateKey::generate`] implements SP 800-56A r3, 5.6.1.2.2.
     pub(super) fn generate() -> KeyPair {
         let sk = PrivateKey::generate(&mut rand::rng()).unwrap();
-        let (x, y) = coordinates(PublicKey::from(&sk));
+        let (x, y) = coordinates(PublicKey::try_from(&sk).unwrap());
         (sk.as_ref().to_vec(), x, y)
     }
 
     pub(super) fn public_key(d: &[u8]) -> Option<Point> {
         let sk = PrivateKey::try_from(pad(d, LEN)?.as_slice()).ok()?;
-        Some(coordinates(PublicKey::from(&sk)))
+        Some(coordinates(PublicKey::try_from(&sk).ok()?))
     }
 
     pub(super) fn validate(x: &[u8], y: &[u8]) -> bool {

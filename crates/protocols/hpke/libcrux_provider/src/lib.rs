@@ -234,7 +234,7 @@ impl<R: TryCryptoRng + 'static> HpkeCrypto for HpkeLibcrux<R> {
         match alg {
             KemAlgorithm::DhKemP384 => {
                 let sk = libcrux_p384::PrivateKey::try_from(sk).map_err(p384_error)?;
-                Ok(p384_public_key(&sk))
+                p384_public_key(&sk)
             }
             #[cfg(feature = "rustcrypto-p-curves")]
             KemAlgorithm::DhKemP521 => {
@@ -274,7 +274,7 @@ impl<R: TryCryptoRng + 'static> HpkeCrypto for HpkeLibcrux<R> {
             KemAlgorithm::DhKemP384 => {
                 let sk = libcrux_p384::PrivateKey::generate(prng)
                     .map_err(|_| Error::InsufficientRandomness)?;
-                Ok((p384_public_key(&sk), sk.as_ref().to_vec()))
+                Ok((p384_public_key(&sk)?, sk.as_ref().to_vec()))
             }
             #[cfg(feature = "rustcrypto-p-curves")]
             KemAlgorithm::DhKemP521 => {
@@ -607,10 +607,12 @@ fn p384_error(e: libcrux_p384::EcdhError) -> Error {
 
 /// The uncompressed SEC1 encoding of `sk`'s public key.
 #[inline(always)]
-fn p384_public_key(sk: &libcrux_p384::PrivateKey) -> Vec<u8> {
+fn p384_public_key(sk: &libcrux_p384::PrivateKey) -> Result<Vec<u8>, Error> {
     let mut pk = [0u8; 97];
-    libcrux_p384::PublicKey::from(sk).to_uncompressed(&mut pk);
-    pk.to_vec()
+    libcrux_p384::PublicKey::try_from(sk)
+        .map_err(p384_error)?
+        .to_uncompressed(&mut pk);
+    Ok(pk.to_vec())
 }
 
 #[inline(always)]

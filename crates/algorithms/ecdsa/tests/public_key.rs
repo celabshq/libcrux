@@ -103,7 +103,7 @@ mod p384_public_key {
 
     #[test]
     fn all_encodings() {
-        let pk = raw(&private_key().public_key());
+        let pk = raw(&private_key().public_key().unwrap());
 
         for encoded in encodings(&pk) {
             let parsed = PublicKey::try_from(encoded.as_slice()).unwrap();
@@ -117,7 +117,7 @@ mod p384_public_key {
 
     #[test]
     fn wrong_parity() {
-        let pk = raw(&private_key().public_key());
+        let pk = raw(&private_key().public_key().unwrap());
         let [_, mut compressed, _] = encodings(&pk);
         compressed[0] ^= 1;
 
@@ -129,7 +129,7 @@ mod p384_public_key {
 
     #[test]
     fn wrong_length() {
-        let pk = raw(&private_key().public_key());
+        let pk = raw(&private_key().public_key().unwrap());
 
         // Each encoding with a trailing byte.
         let too_long = encodings(&pk).map(|mut encoded| {
@@ -166,7 +166,7 @@ mod p384_public_key {
 
     #[test]
     fn invalid_point() {
-        let mut pk = raw(&private_key().public_key());
+        let mut pk = raw(&private_key().public_key().unwrap());
         pk[95] ^= 1;
         let [uncompressed, _, raw_xy] = encodings(&pk);
 

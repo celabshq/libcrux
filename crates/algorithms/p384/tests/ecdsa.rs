@@ -15,7 +15,7 @@ fn arr(hex_str: &str) -> [u8; 48] {
 fn setup() -> ([u8; 48], PrivateKey, PublicKey) {
     let digest = libcrux_sha2::sha384(b"sample");
     let sk = PrivateKey::try_from(arr(SK).as_slice()).unwrap();
-    let pk = PublicKey::from(&sk);
+    let pk = PublicKey::try_from(&sk).unwrap();
     (digest, sk, pk)
 }
 
@@ -58,6 +58,6 @@ fn verify_rejects() {
     // wrong key
     let mut sk2 = arr(SK);
     sk2[47] ^= 1;
-    let pk2 = PublicKey::from(&PrivateKey::try_from(sk2.as_slice()).unwrap());
+    let pk2 = PublicKey::try_from(&PrivateKey::try_from(sk2.as_slice()).unwrap()).unwrap();
     assert!(ecdsa_verify(&digest, &pk2, &r, &s).is_err());
 }

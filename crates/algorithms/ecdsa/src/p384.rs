@@ -143,11 +143,12 @@ mod conversions {
     impl PrivateKey {
         /// Compute the [`PublicKey`] corresponding to this [`PrivateKey`].
         ///
-        /// Unlike P-256's, this cannot fail: a [`PrivateKey`] is always a
-        /// nonzero scalar below the group order, so its public key is never
-        /// the point at infinity. Same as `PublicKey::from(&private_key)`.
-        pub fn public_key(&self) -> PublicKey {
-            PublicKey::from(self)
+        /// A [`PrivateKey`] is always a nonzero scalar below the group order,
+        /// so its public key is never the point at infinity, and this does not
+        /// fail unless the curve arithmetic does. Same as
+        /// `PublicKey::try_from(&private_key)`.
+        pub fn public_key(&self) -> Result<PublicKey, Error> {
+            PublicKey::try_from(self)
         }
     }
 
@@ -179,9 +180,13 @@ mod conversions {
         }
     }
 
-    impl From<&PrivateKey> for PublicKey {
-        fn from(value: &PrivateKey) -> Self {
-            public_key_from_key(libcrux_p384::PublicKey::from(&value.0))
+    impl TryFrom<&PrivateKey> for PublicKey {
+        type Error = Error;
+
+        fn try_from(value: &PrivateKey) -> Result<Self, Self::Error> {
+            libcrux_p384::PublicKey::try_from(&value.0)
+                .map(public_key_from_key)
+                .map_err(|_| Error::InvalidScalar)
         }
     }
 }
@@ -308,7 +313,7 @@ pub mod rand {
         rng: &mut impl TryCryptoRng,
     ) -> Result<(PrivateKey, PublicKey), Error> {
         let private_key = PrivateKey::random(rng)?;
-        let public_key = private_key.public_key();
+        let public_key = private_key.public_key()?;
         Ok((private_key, public_key))
     }
 

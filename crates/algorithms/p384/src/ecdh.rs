@@ -86,7 +86,11 @@ pub struct PublicKey(pub(crate) AffinePoint);
 
 impl PublicKey {
     /// Derives an ECDH shared secret from the public key and a scalar.
-    pub fn ecdh(&self, private_key: &PrivateKey) -> SharedSecret {
+    ///
+    /// Returns [`Error::InvalidPublicKey`] if the result is the point at infinity. That cannot
+    /// happen for a valid public key and private key; the check guards against a fault in the
+    /// curve arithmetic.
+    pub fn ecdh(&self, private_key: &PrivateKey) -> Result<SharedSecret, Error> {
         let pk_projective = ProjectivePoint::from(self.0);
 
         // This can never be the point at infinity, since the public
@@ -94,11 +98,11 @@ impl PublicKey {
         // non-zero scalar less than the group order.
         let mut ecdh_projective = pk_projective.scalar_mul(&private_key.0);
         let at_infinity = ecdh_projective.is_point_at_infinity();
-        // The assertion never fails, so its outcome is public. Declassify it for the valgrind CT test.
+        // The check never fails, so its outcome is public. Declassify it for the valgrind CT test.
         libcrux_secrets::mem_requests::ct_declassify(&at_infinity);
         if at_infinity {
             ecdh_projective.zeroize();
-            panic!("P-384 ECDH result is the point at infinity");
+            return Err(Error::InvalidPublicKey);
         }
 
         let mut ecdh_affine = ecdh_projective.to_affine_non_inf();
@@ -107,7 +111,7 @@ impl PublicKey {
         ecdh_projective.zeroize();
         ecdh_affine.zeroize();
 
-        shared_secret
+        Ok(shared_secret)
     }
     /// Read the SEC1 uncompressed encoding of a public key from the input
     /// buffer.
@@ -164,20 +168,27 @@ impl TryFrom<&[u8]> for PublicKey {
     }
 }
 
-impl From<&PrivateKey> for PublicKey {
+impl TryFrom<&PrivateKey> for PublicKey {
+    type Error = Error;
+
     /// For a given private key `x`, the corresponding public key is
     /// `xG`, where `G` is the group generator.
-    fn from(value: &PrivateKey) -> Self {
+    ///
+    /// Returns [`Error::InvalidPrivateKey`] if the result is the point at infinity. That cannot
+    /// happen for a valid private key; the check guards against a fault in the curve arithmetic.
+    fn try_from(value: &PrivateKey) -> Result<Self, Self::Error> {
         // This can never be the point at infinity, since the
         // generator is not the point at infinity, and the private
         // key is a non-zero scalar less than the group order.
         let pk_projective = ProjectivePoint::generator().scalar_mul(&value.0);
 
         let at_infinity = pk_projective.is_point_at_infinity();
-        // The assertion never fails, so its outcome is public. Declassify it for the valgrind CT test.
+        // The check never fails, so its outcome is public. Declassify it for the valgrind CT test.
         libcrux_secrets::mem_requests::ct_declassify(&at_infinity);
-        assert!(!at_infinity);
-        Self(pk_projective.to_affine_non_inf())
+        if at_infinity {
+            return Err(Error::InvalidPrivateKey);
+        }
+        Ok(Self(pk_projective.to_affine_non_inf()))
     }
 }
 
@@ -199,8 +210,8 @@ mod zeroize_tests {
             return;
         }
         let sk = PrivateKey::try_from(&[0x42u8; FP_NUM_BYTES][..]).unwrap();
-        let pk = PublicKey::from(&sk);
-        let mut ss = ManuallyDrop::new(pk.ecdh(&sk));
+        let pk = PublicKey::try_from(&sk).unwrap();
+        let mut ss = ManuallyDrop::new(pk.ecdh(&sk).unwrap());
         let mut sk = ManuallyDrop::new(sk);
 
         // SAFETY: `ManuallyDrop` never drops the values itself.

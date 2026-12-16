@@ -7,7 +7,7 @@ const K: &str = "94ed910d1a099dad3254e9242ae85abde4ba15168eaf0ca87a555fd56d10fbc
 
 fn setup() -> ([u8; 48], PrivateKey, PublicKey, [u8; 48]) {
     let sk = PrivateKey::try_from(hex::decode(SK).unwrap().as_slice()).unwrap();
-    let pk = PublicKey::from(&sk);
+    let pk = PublicKey::try_from(&sk).unwrap();
     let k: [u8; 48] = hex::decode(K).unwrap().try_into().unwrap();
     (libcrux_sha2::sha384(b"sample"), sk, pk, k)
 }

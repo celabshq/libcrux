@@ -108,7 +108,7 @@ mod rand_p384 {
         let mut rng = UnwrapErr(SysRng);
 
         let (sk, pk) = p384::rand::generate_key_pair(&mut rng).unwrap();
-        let derived = sk.public_key();
+        let derived = sk.public_key().unwrap();
         assert_eq!(derived.as_ref() as &[u8; 96], pk.as_ref() as &[u8; 96]);
 
         let msg = b"a message to sign";
@@ -148,7 +148,7 @@ mod rand_p384 {
         let mut rng = UnwrapErr(SysRng);
 
         let sk = PrivateKey::random(&mut rng).unwrap();
-        let pk = PublicKey::from(&sk);
+        let pk = PublicKey::try_from(&sk).unwrap();
         let msg = b"sample";
 
         for hash in [
@@ -192,7 +192,7 @@ mod rfc6979_p384 {
         let sk = PrivateKey::try_from(&sk).unwrap();
         let pk = PublicKey::try_from(hex_str_to_bytes(PK_HEX).as_slice()).unwrap();
         assert_eq!(
-            AsRef::<[u8]>::as_ref(&PublicKey::from(&sk)),
+            AsRef::<[u8]>::as_ref(&PublicKey::try_from(&sk).unwrap()),
             AsRef::<[u8]>::as_ref(&pk)
         );
 

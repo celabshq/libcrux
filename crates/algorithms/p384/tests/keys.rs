@@ -13,7 +13,7 @@ fn public_key_derivation_matches_known_vector() {
 
     // Exercises From<&PrivateKey> for PublicKey (generator scalar-mult),
     // the one path neither `wycheproof.rs` nor the `generate()` test calls.
-    let pk = PublicKey::from(&sk);
+    let pk = PublicKey::try_from(&sk).unwrap();
 
     let mut uncompressed = [0u8; 97];
     pk.to_uncompressed(&mut uncompressed);
