@@ -25,6 +25,21 @@ use crate::{
     constants::FP_NUM_BYTES,
     field::safegcd_p384_order::{p384_order_invert_divstep_sat, P384_N_6X64 as N},
 };
+use libcrux_secrets::Zeroize;
+
+impl Zeroize for Scalar {
+    #[inline]
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl Zeroize for ScalarRaw {
+    #[inline]
+    fn zeroize(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 /// `a - b - borrow_in`, returning the difference limb and the borrow out.
 #[inline]
@@ -58,6 +73,7 @@ fn cond_sub_n(a: &mut [u64; 6], carry: u64) {
     for i in 0..6 {
         a[i] = (a[i] & !m) | (diff[i] & m);
     }
+    diff.zeroize();
 }
 
 /// Reads an arbitrary 384-bit big-endian integer and reduces it mod `n`,
@@ -66,14 +82,17 @@ fn cond_sub_n(a: &mut [u64; 6], carry: u64) {
 /// `n > 2^383`, so any 384-bit value is below `2n` and a single
 /// conditional subtraction reduces it.
 #[inline]
-pub(crate) fn sc_from_be_bytes_reduced(mut scalar: [u8; FP_NUM_BYTES]) -> Scalar {
-    scalar.reverse();
-    let mut limbs = [0u64; 6];
-    fiat_p384_scalar_from_bytes(&mut limbs, &scalar);
+pub(crate) fn sc_from_be_bytes_reduced(scalar: &[u8; FP_NUM_BYTES]) -> Scalar {
+    let mut le = *scalar;
+    le.reverse();
+    let mut raw = ScalarRaw([0u64; 6]);
+    fiat_p384_scalar_from_bytes(&mut raw.0, &le);
     // A plain 384-bit integer: there is no carry.
-    cond_sub_n(&mut limbs, 0);
+    cond_sub_n(&mut raw.0, 0);
     let mut out = Scalar([0u64; 6]);
-    fiat_p384_scalar_to_montgomery(&mut out, &ScalarRaw(limbs));
+    fiat_p384_scalar_to_montgomery(&mut out, &raw);
+    le.zeroize();
+    raw.zeroize();
     out
 }
 
@@ -113,10 +132,12 @@ pub(crate) fn sc_is_zero(x: &Scalar) -> bool {
 pub(crate) fn sc_inv(x: &Scalar) -> Scalar {
     let mut raw_in = ScalarRaw([0u64; 6]);
     fiat_p384_scalar_from_montgomery(&mut raw_in, x);
-    let mut raw_inv = [0u64; 6];
-    p384_order_invert_divstep_sat(&mut raw_inv, &raw_in.0);
+    let mut raw_inv = ScalarRaw([0u64; 6]);
+    p384_order_invert_divstep_sat(&mut raw_inv.0, &raw_in.0);
     let mut out = Scalar([0u64; 6]);
-    fiat_p384_scalar_to_montgomery(&mut out, &ScalarRaw(raw_inv));
+    fiat_p384_scalar_to_montgomery(&mut out, &raw_inv);
+    raw_in.zeroize();
+    raw_inv.zeroize();
     out
 }
 
@@ -134,13 +155,13 @@ mod tests {
     #[test]
     fn reduce() {
         // n mod n = 0
-        assert!(sc_is_zero(&sc_from_be_bytes_reduced(N_BE)));
+        assert!(sc_is_zero(&sc_from_be_bytes_reduced(&N_BE)));
 
         // (n - 1) mod n = n - 1
         let mut n_minus_1 = N_BE;
         n_minus_1[47] -= 1;
         assert_eq!(
-            sc_to_be_bytes(&sc_from_be_bytes_reduced(n_minus_1)),
+            sc_to_be_bytes(&sc_from_be_bytes_reduced(&n_minus_1)),
             n_minus_1
         );
 
@@ -148,7 +169,7 @@ mod tests {
         let mut n_plus_1 = N_BE;
         n_plus_1[47] += 1;
         assert_eq!(
-            sc_to_be_bytes(&sc_from_be_bytes_reduced(n_plus_1)),
+            sc_to_be_bytes(&sc_from_be_bytes_reduced(&n_plus_1)),
             one_be()
         );
 
@@ -161,7 +182,7 @@ mod tests {
             expected[i] = v.rem_euclid(256) as u8;
             borrow = (v < 0) as i16;
         }
-        assert_eq!(sc_to_be_bytes(&sc_from_be_bytes_reduced(max)), expected);
+        assert_eq!(sc_to_be_bytes(&sc_from_be_bytes_reduced(&max)), expected);
     }
 
     #[test]
@@ -173,7 +194,7 @@ mod tests {
         big[20] = 0x34;
         big[47] = 0x56;
         for x in [one_be(), n_minus_1, big] {
-            let x = sc_from_be_bytes_reduced(x);
+            let x = sc_from_be_bytes_reduced(&x);
             let prod = sc_mul(&x, &sc_inv(&x));
             assert_eq!(sc_to_be_bytes(&prod), one_be());
         }
@@ -186,8 +207,8 @@ mod tests {
         let mut n_minus_1 = N_BE;
         n_minus_1[47] -= 1;
         let sum = sc_add(
-            &sc_from_be_bytes_reduced(n_minus_1),
-            &sc_from_be_bytes_reduced(one_be()),
+            &sc_from_be_bytes_reduced(&n_minus_1),
+            &sc_from_be_bytes_reduced(&one_be()),
         );
         assert!(sc_is_zero(&sum));
     }

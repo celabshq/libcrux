@@ -19,6 +19,7 @@ use crate::{
     scalar::{sc_add, sc_from_be_bytes_reduced, sc_inv, sc_is_zero, sc_mul, sc_to_be_bytes},
     util::{be_bytes_lt, be_bytes_nonzero},
 };
+use libcrux_secrets::Zeroize;
 
 /// Errors that can occur during P-384 ECDSA operations.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -54,22 +55,35 @@ pub fn ecdsa_sign(
         return Err(EcdsaError::InvalidNonce);
     }
 
-    // R = kG is never the point at infinity for 0 < k < n.
-    let r_point = ProjectivePoint::generator()
-        .scalar_mul(nonce)
-        .to_affine()
-        .ok_or(EcdsaError::SigningError)?;
-    let r = sc_from_be_bytes_reduced(r_point.x.to_be_bytes());
+    // R = kG is never the point at infinity for 0 < k < n. The projective
+    // coordinates of R leak information about k, so they are wiped.
+    let mut r_projective = ProjectivePoint::generator().scalar_mul(nonce);
+    let r_point = r_projective.to_affine();
+    r_projective.zeroize();
+    let mut r_point = r_point.ok_or(EcdsaError::SigningError)?;
+    let r = sc_from_be_bytes_reduced(&r_point.x.to_be_bytes());
+    r_point.zeroize();
     if sc_is_zero(&r) {
         return Err(EcdsaError::SigningError);
     }
 
-    let e = sc_from_be_bytes_reduced(*digest);
-    let d = sc_from_be_bytes_reduced(private_key.0);
-    let k = sc_from_be_bytes_reduced(*nonce);
+    let e = sc_from_be_bytes_reduced(digest);
+    let mut d = sc_from_be_bytes_reduced(&private_key.0);
+    let mut k = sc_from_be_bytes_reduced(nonce);
 
     // s = k^-1 (e + r d)
-    let s = sc_mul(&sc_inv(&k), &sc_add(&e, &sc_mul(&r, &d)));
+    let mut k_inv = sc_inv(&k);
+    let mut rd = sc_mul(&r, &d);
+    let mut e_plus_rd = sc_add(&e, &rd);
+    let s = sc_mul(&k_inv, &e_plus_rd);
+
+    // Wipe everything derived from `d` or `k` before any return.
+    d.zeroize();
+    k.zeroize();
+    k_inv.zeroize();
+    rd.zeroize();
+    e_plus_rd.zeroize();
+
     if sc_is_zero(&s) {
         return Err(EcdsaError::SigningError);
     }
@@ -91,9 +105,9 @@ pub fn ecdsa_verify(
         return Err(EcdsaError::InvalidSignature);
     }
 
-    let e = sc_from_be_bytes_reduced(*digest);
-    let r_sc = sc_from_be_bytes_reduced(*r);
-    let w = sc_inv(&sc_from_be_bytes_reduced(*s));
+    let e = sc_from_be_bytes_reduced(digest);
+    let r_sc = sc_from_be_bytes_reduced(r);
+    let w = sc_inv(&sc_from_be_bytes_reduced(s));
     let u1 = sc_to_be_bytes(&sc_mul(&e, &w));
     let u2 = sc_to_be_bytes(&sc_mul(&r_sc, &w));
 
@@ -105,7 +119,7 @@ pub fn ecdsa_verify(
         .to_affine()
         .ok_or(EcdsaError::InvalidSignature)?;
 
-    let v = sc_to_be_bytes(&sc_from_be_bytes_reduced(x_point.x.to_be_bytes()));
+    let v = sc_to_be_bytes(&sc_from_be_bytes_reduced(&x_point.x.to_be_bytes()));
     if v == *r {
         Ok(())
     } else {
