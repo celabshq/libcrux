@@ -9,6 +9,7 @@ on:
     paths:
       - "crates/algorithms/ecdsa/**"
       - "crates/algorithms/p256/**"
+      - "crates/algorithms/p384/**"
       - "crates/algorithms/sha2/**"
       - "crates/testing/kats/**"
       - "crates/utils/hacl-rs/**"

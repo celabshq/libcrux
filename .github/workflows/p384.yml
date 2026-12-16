@@ -5,8 +5,12 @@ on:
   pull_request:
     paths:
       - "crates/algorithms/p384/**"
+      - "crates/algorithms/sha2/**"
       - "crates/testing/kats/**"
+      - "crates/utils/hacl-rs/**"
+      - "crates/utils/macros/**"
       - "crates/utils/secrets/**"
+      - "traits/**"
       - "Cargo.toml"
       - ".github/workflows/p384.yml"
   schedule:
