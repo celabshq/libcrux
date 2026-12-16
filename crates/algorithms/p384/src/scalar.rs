@@ -5,9 +5,7 @@
 //! come from the auto-generated, machine-checked
 //! `fiat-crypto/fiat-rust/src/p384_scalar_64.rs`. Constant-time modular
 //! inversion comes from the Bernstein-Yang divstep port in
-//! `safegcd-rs/src/safegcd_p384_order.rs`. The conditional subtraction of
-//! `n` is taken from `catcrypt-p384/src/scalar.rs`
-//! (<https://github.com/celabs-ext/libcrux-lean/blob/5dcddc5dd53728b3945ccf2bdbf6f56b50179baf/catcrypt-p384/src/scalar.rs>).
+//! `safegcd-rs/src/safegcd_p384_order.rs`.
 //!
 //! 384-bit prime, 6×u64 saturated limb representation.
 
