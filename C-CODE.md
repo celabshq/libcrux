@@ -134,29 +134,26 @@ Every extraction is checked by the reusable workflow
 [`c-extraction.yml`](.github/workflows/c-extraction.yml), so they are all
 treated the same:
 
-- **Pull requests, merge queue, pushes to `main`, manual runs:** the code
-  is re-extracted in the CI Docker image. The job fails if the result differs
-  from the committed code, ignoring the tool revisions in the file headers
-  (see `libcrux-ml-kem/extracts/common/headers_kill_revs.sh`). The freshly
+- **Pushes to `main` and manual runs:** the code is re-extracted in the CI
+  Docker image. The job fails if the result differs from the committed code,
+  ignoring the tool revisions in the file headers (see
+  `libcrux-ml-kem/extracts/common/headers_kill_revs.sh`). The freshly
   extracted code is then built and tested.
-- **Pull requests that don't change an extraction's inputs** skip it. The
-  inputs are the extracted crates and the workspace crates they depend on
-  (found with `cargo metadata`), the extraction's directory and outputs, the
-  scripts in `libcrux-ml-kem/extracts/common`, the root `Cargo.toml` and the C
-  workflows. The merge queue always runs every extraction.
-- **Pull requests from forks:** they can't pull the CI image, so only the
-  committed C code is built and tested.
+- **Pull requests and the merge queue** don't check the C extractions. A pull
+  request may break them; this shows up on `main` and is fixed afterwards.
 - **Changes to `.docker/c/`:** the `latest` image doesn't contain them yet, so
-  the regular workflows only build the committed code, and
-  `docker-c-build-test.yml` re-extracts and checks everything with the newly
-  built image instead.
+  `c.yml` only builds the committed code, and `docker-c-build-test.yml`
+  re-extracts and checks everything with the newly built image instead. It
+  runs on pull requests that change `.docker/c/`.
 
-Building and testing runs on x86_64 and aarch64 Linux (clang), macOS and
-Windows with
+Building and testing runs on x86_64 and aarch64 Linux (clang) and Windows
+with
 `cmake -B build -DCMAKE_BUILD_TYPE=Debug`, `cmake --build build --config Debug`
 and `ctest --test-dir build -C Debug --output-on-failure` in each output
 directory. Every `CMakeLists.txt` registers its tests with `ctest`, running
-them from the source directory so the KAT files are found.
+them from the source directory so the KAT files are found. macOS runners are
+scarce, so the `macos` job in `c.yml` builds and tests the committed code of
+all extractions in a single job.
 
 | Workflow                  | Extractions                                          |
 |---------------------------|------------------------------------------------------|
@@ -165,7 +162,7 @@ them from the source directory so the KAT files are found.
 
 When you change Rust code that is extracted, re-extract and commit the result
 (`nix run .#ml-kem-extract`, `.#ml-dsa-extract`, `.#combined-extract`).
-Otherwise the diff jobs fail on the pull request.
+Otherwise the diff jobs fail on `main` once the pull request is merged.
 
 ## Side-Channel Resistance and Zeroization
 

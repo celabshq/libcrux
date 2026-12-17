@@ -17,6 +17,7 @@ env:
   # As in ci.yml, so the build matches `test (x86_64-linux)` and its cache.
   CARGO_PROFILE_RELEASE_LTO: "false"
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  # Copied from ci.yml, whose `lint` job checks that they match.
   TEST_EXCLUDE: >-
     --exclude benchmarks
     --exclude ctgrind-test

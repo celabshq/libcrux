@@ -20,8 +20,11 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the run of a pull request, but not of `main`: each
+# commit on `main` has its own group, so every one gets a full run (which also
+# saves the caches).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -31,7 +34,8 @@ env:
   # code, which this still is.
   CARGO_PROFILE_RELEASE_LTO: "false"
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-  # TEST_EXCLUDE and TEST_FEATURES are copied in merge-queue.yml.
+  # TEST_EXCLUDE and TEST_FEATURES are copied in merge-queue.yml; the `lint`
+  # job checks that the copies match.
   # Workspace members that are not tested in the platform matrix: benchmarks
   # and fuzz targets have their own jobs, ctgrind-test is run under valgrind.
   TEST_EXCLUDE: >-
@@ -70,6 +74,15 @@ jobs:
 
       - name: 🧹 Cargo fmt
         run: cargo fmt --all -- --check
+
+      # yq is preinstalled on the GitHub-hosted Ubuntu runners.
+      - name: 🔍 merge-queue.yml uses the same test arguments
+        run: |
+          for var in TEST_EXCLUDE TEST_FEATURES; do
+            diff <(yq ".env.$var" .github/workflows/ci.yml) \
+              <(yq ".env.$var" .github/workflows/merge-queue.yml) ||
+              { echo "::error::$var differs between ci.yml and merge-queue.yml"; exit 1; }
+          done
 
       # Includes examples and benchmarks, which the tests don't build.
       - name: 🔨 Check all targets
@@ -576,6 +589,24 @@ jobs:
       - name: 🏃🏻‍♀️ Test
         run: CC=emcc AR=emar wasm-pack test --node --features wasm
 
+  # The SHA-3 spec in specs/ is a separate workspace, so the workspace tests
+  # don't cover it.
+  sha3-spec:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: specs/sha3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 🏃🏻‍♀️ Test
+        run: cargo test
+
+      - name: 🏃🏻‍♀️ Test Release
+        run: cargo test --release
+
   # The required status check. Skipped jobs count as passed.
   ci:
     if: ${{ always() }}
@@ -590,6 +621,7 @@ jobs:
       - valgrind
       - benchmarks
       - fuzz
+      - sha3-spec
     runs-on: ubuntu-latest
     steps:
       - name: Check results
