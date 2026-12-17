@@ -22,7 +22,7 @@ const HIGH_BIT: u8 = 0x80;
 ///
 /// Use the per-curve alias, e.g. [`p256::DerSignature`](crate::p256::DerSignature).
 /// Derefs to the encoded bytes, so it can be used anywhere a `&[u8]` is expected.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DerSignature<const CAP: usize> {
     /// The encoding, followed by unused bytes. Its length is not stored
     /// separately: it is the SEQUENCE header plus the SEQUENCE length octet.
@@ -37,6 +37,15 @@ impl<const CAP: usize> DerSignature<CAP> {
         // the slice in range without relying on that.
         let len = if len > CAP { CAP } else { len };
         &self.buf[..len]
+    }
+}
+
+// Prints only the encoding, not the unused bytes after it.
+impl<const CAP: usize> core::fmt::Debug for DerSignature<CAP> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("DerSignature")
+            .field(&self.as_bytes())
+            .finish()
     }
 }
 

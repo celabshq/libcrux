@@ -1,6 +1,7 @@
 //! ECDSA on P-384
 
 use libcrux_p384::{ecdsa_sign, ecdsa_verify};
+use libcrux_secrets::Zeroize;
 use libcrux_sha2::{sha256, sha384, sha512};
 
 use super::Error;
@@ -32,7 +33,15 @@ impl Default for Signature {
 }
 
 /// An ECDSA P-384 nonce
+///
+/// The nonce is wiped when it is dropped.
 pub struct Nonce([u8; 48]);
+
+impl Drop for Nonce {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 /// An ECDSA P-384 private key
 pub struct PrivateKey(libcrux_p384::PrivateKey);
@@ -280,14 +289,20 @@ pub mod rand {
     /// Use [`Nonce::random`] or [`PrivateKey::random`] to generate a nonce or
     /// a private key instead.
     pub fn random_scalar(rng: &mut impl TryCryptoRng) -> Result<[u8; 48], Error> {
-        let mut value = [0u8; 48];
+        random_nonce(rng).map(|nonce| nonce.0)
+    }
+
+    /// Sample a valid scalar into a [`Nonce`], so that rejected candidates
+    /// are wiped when it is dropped.
+    fn random_nonce(rng: &mut impl TryCryptoRng) -> Result<Nonce, Error> {
+        let mut nonce = Nonce([0u8; 48]);
         for _ in 0..RAND_LIMIT {
-            rng.try_fill_bytes(&mut value)
+            rng.try_fill_bytes(&mut nonce.0)
                 .map_err(|_| Error::RandError)?;
 
             // Make sure it's a valid nonce.
-            if validate_scalar_(&value).is_ok() {
-                return Ok(value);
+            if validate_scalar_(&nonce.0).is_ok() {
+                return Ok(nonce);
             }
         }
         Err(Error::RandError)
@@ -296,15 +311,15 @@ pub mod rand {
     impl Nonce {
         /// Generate a random nonce for ECDSA.
         pub fn random(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
-            random_scalar(rng).map(|s| Self(s))
+            random_nonce(rng)
         }
     }
 
     impl PrivateKey {
         /// Generate a random [`PrivateKey`] for ECDSA.
         pub fn random(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
-            let value = random_scalar(rng)?;
-            validate_private_key_slice(&value)
+            let scalar = random_nonce(rng)?;
+            validate_private_key_slice(&scalar.0)
         }
     }
 
@@ -324,7 +339,7 @@ pub mod rand {
         private_key: &PrivateKey,
         rng: &mut impl TryCryptoRng,
     ) -> Result<Signature, Error> {
-        let nonce = Nonce(random_scalar(rng)?);
+        let nonce = random_nonce(rng)?;
 
         super::_sign(hash, payload, private_key, &nonce)
     }
