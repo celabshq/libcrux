@@ -93,7 +93,7 @@ exclude = [
 resolver = "2"
 
 [workspace.package]
-version = "0.0.9-pre.1"
+version = "0.0.9"
 authors = ["CE Labs"]
 license = "Apache-2.0"
 edition = "2021"
@@ -126,10 +126,10 @@ libcrux-platform = { version = "=0.0.5", path = "crates/sys/platform" }
 libcrux-psq = { version = "=0.0.13", path = "libcrux-psq" }
 
 # HPKE
-hpke-rs = { version = "=0.8.3-pre.1", path = "crates/protocols/hpke" }
+hpke-rs = { version = "=0.8.3", path = "crates/protocols/hpke" }
 hpke-rs-crypto = { version = "=0.8.1", path = "crates/protocols/hpke/traits", default-features = false }
 hpke-rs-rust-crypto = { version = "=0.8.1", path = "crates/protocols/hpke/rust_crypto_provider", default-features = false }
-hpke-rs-libcrux = { version = "=0.8.3-pre.1", path = "crates/protocols/hpke/libcrux_provider", default-features = false }
+hpke-rs-libcrux = { version = "=0.8.3", path = "crates/protocols/hpke/libcrux_provider", default-features = false }
 
 # For the crates below it is necessary to set `default-features = true`
 # in workspace crates that depend on the default feature set.
@@ -139,8 +139,8 @@ libcrux-ecdh = { version = "=0.0.11", path = "libcrux-ecdh", default-features = 
 libcrux-curve25519 = { version = "=0.0.11", path = "crates/algorithms/curve25519", default-features = false }
 libcrux-ml-kem = { version = "=0.0.13", path = "libcrux-ml-kem", default-features = false }
 libcrux-p256 = { version = "=0.0.11", path = "crates/algorithms/p256", default-features = false }
-libcrux-p384 = { version = "=0.0.4-pre.1", path = "crates/algorithms/p384", default-features = false }
-libcrux-ecdsa = { version = "=0.0.12-pre.1", path = "crates/algorithms/ecdsa", default-features = false }
+libcrux-p384 = { version = "=0.0.4", path = "crates/algorithms/p384", default-features = false }
+libcrux-ecdsa = { version = "=0.0.12", path = "crates/algorithms/ecdsa", default-features = false }
 libcrux-ml-dsa = { version = "=0.0.13", path = "libcrux-ml-dsa", default-features = false }
 
 # Test utilities
