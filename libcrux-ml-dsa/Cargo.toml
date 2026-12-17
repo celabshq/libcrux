@@ -68,21 +68,61 @@ std = ["tls_codec?/std"]
 # Serialization & Deserialization using tls_codec
 codec = ["dep:tls_codec"]
 
+# The `required-features` keep the targets that use a parameter set from being
+# built without it, e.g. when checking feature combinations with
+# `cargo hack --all-targets`.
+
+[[test]]
+name = "acvp"
+required-features = ["acvp", "mldsa44", "mldsa65", "mldsa87"]
+
+[[test]]
+name = "self"
+required-features = ["mldsa44", "mldsa65", "mldsa87"]
+
+[[test]]
+name = "wycheproof_sign"
+required-features = ["mldsa44", "mldsa65", "mldsa87"]
+
+[[test]]
+name = "wycheproof_verify"
+required-features = ["mldsa44", "mldsa65", "mldsa87"]
+
 [[bench]]
 name = "manual44"
 harness = false
+required-features = ["mldsa44"]
 
 [[bench]]
 name = "manual65"
 harness = false
+required-features = ["mldsa65"]
 
 [[bench]]
 name = "manual87"
 harness = false
+required-features = ["mldsa87"]
 
 [[bench]]
 name = "ml-dsa"
 harness = false
+required-features = ["mldsa65"]
+
+[[example]]
+name = "key_pair_65"
+required-features = ["mldsa65"]
+
+[[example]]
+name = "sign_44"
+required-features = ["mldsa44"]
+
+[[example]]
+name = "sign_65"
+required-features = ["mldsa65"]
+
+[[example]]
+name = "verify_65"
+required-features = ["mldsa65"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
