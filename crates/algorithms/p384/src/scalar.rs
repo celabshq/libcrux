@@ -67,7 +67,10 @@ fn cond_sub_n(a: &mut [u64; 6], carry: u64) {
         borrow = b;
     }
     let take = carry | (1 ^ borrow);
-    let m = mask_of(take);
+    // Keep the compiler from turning the masked select into a branch
+    // on the (secret) borrow, which it does when `carry` is a
+    // constant.
+    let m = core::hint::black_box(mask_of(take));
     for i in 0..6 {
         a[i] = (a[i] & !m) | (diff[i] & m);
     }
@@ -95,6 +98,7 @@ pub(crate) fn sc_from_be_bytes_reduced(scalar: &[u8; FP_NUM_BYTES]) -> Scalar {
 }
 
 /// Converts a Montgomery-domain scalar to big-endian bytes.
+#[inline]
 pub(crate) fn sc_to_be_bytes(x: &Scalar) -> [u8; FP_NUM_BYTES] {
     let mut raw = ScalarRaw([0u64; 6]);
     fiat_p384_scalar_from_montgomery(&mut raw, x);
@@ -127,6 +131,7 @@ pub(crate) fn sc_is_zero(x: &Scalar) -> bool {
 
 /// Constant-time modular inverse via the Bernstein–Yang divstep port,
 /// and 0 for 0. Input/output are in Montgomery form.
+#[inline]
 pub(crate) fn sc_inv(x: &Scalar) -> Scalar {
     let mut raw_in = ScalarRaw([0u64; 6]);
     fiat_p384_scalar_from_montgomery(&mut raw_in, x);
