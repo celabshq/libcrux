@@ -1,0 +1,90 @@
+name: Merge queue
+
+# The only workflow that runs in the merge queue. Pull requests get the full
+# signal from the other workflows; this is a quick sanity check of the merged
+# result, to catch rare interactions between pull requests that were tested on
+# their own: formatting and the tests on x86_64 Linux. See README.md in this
+# directory.
+
+on:
+  merge_group:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # As in ci.yml, so the build matches `test (x86_64-linux)` and its cache.
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  # Copied from ci.yml, whose `lint` job checks that they match.
+  TEST_EXCLUDE: >-
+    --exclude benchmarks
+    --exclude ctgrind-test
+    --exclude libcrux-aes-fuzz
+    --exclude libcrux-drbg-fuzz
+    --exclude libcrux-ecdsa-fuzz
+    --exclude libcrux-p384-fuzz
+    --exclude libcrux-psq-fuzz
+  TEST_FEATURES: >-
+    libcrux-aes/acvp,
+    libcrux-ml-dsa/acvp,
+    libcrux-ml-kem/kyber,
+    libcrux-psq/classic-mceliece,
+    libcrux-psq/nonce-control,
+    libcrux-psq/v1,
+    hpke-rs/std,
+    hpke-rs/serialization,
+    hpke-rs/hazmat,
+    hpke-rs/rustcrypto,
+    hpke-rs/libcrux,
+    hpke-rs/experimental
+
+jobs:
+  sanity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🧹 Cargo fmt
+        run: cargo fmt --all -- --check
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: test-x86_64-linux
+          save-if: false
+
+      - uses: taiki-e/install-action@v2.87.21
+        with:
+          tool: nextest
+
+      - name: 🏃🏻‍♀️ Test
+        run: cargo nextest run --no-fail-fast --workspace $TEST_EXCLUDE --features "$TEST_FEATURES"
+
+  # The repository's required status checks also apply to the merge queue, and
+  # the workflows that report them on pull requests don't run here. These jobs
+  # report them under the same names with the result of `sanity`. The list
+  # must match the required status checks of the `main` ruleset.
+  required:
+    name: ${{ matrix.check }}
+    needs: [sanity]
+    if: ${{ always() }}
+    strategy:
+      matrix:
+        check:
+          - ci
+          - mldsa-extract-hax-status
+          - mldsa-lax-hax-status
+          - mlkem-lax-hax-status
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check result
+        env:
+          RESULT: ${{ needs.sanity.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::The merge queue sanity check failed: $RESULT"
+            exit 1
+          fi

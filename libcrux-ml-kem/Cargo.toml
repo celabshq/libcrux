@@ -90,6 +90,7 @@ libcrux-kats = { path = "../crates/testing/kats", features = ["mlkem"] }
 [[bench]]
 name = "ml-kem"
 harness = false
+required-features = ["mlkem512", "mlkem768", "mlkem1024", "rand"]
 
 [[example]]
 name = "encapsulate"

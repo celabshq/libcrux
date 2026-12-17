@@ -1,8 +1,6 @@
 name: ML-DSA - Benchmark
 
 on:
-  # run benchmarks and fail on regression
-  merge_group:
   # run on PR but skip
   pull_request:
     branches: ["main", "dev"]
@@ -26,7 +24,6 @@ jobs:
       matrix:
         bits: [32, 64]
         os:
-          - macos-15-intel
           - macos-latest
           - ubuntu-latest
           - windows-latest
@@ -34,8 +31,6 @@ jobs:
           # There's no such thing as 32-bit macOS
           - bits: 32
             os: "macos-latest"
-          - bits: 32
-            os: "macos-15-intel"
 
     runs-on: ${{ matrix.os }}
     defaults:
@@ -44,7 +39,7 @@ jobs:
         working-directory: libcrux-ml-dsa
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
 
       - run: echo "RUST_TARGET_FLAG=" > $GITHUB_ENV
         if: ${{ matrix.bits == 64 }}
@@ -78,7 +73,7 @@ jobs:
         run: cargo bench --bench manual44 --bench manual65 --bench manual87 --verbose $RUST_TARGET_FLAG -- --output-format bencher | tee bench.txt
 
       - name: Extract benchmarks
-        uses: cryspen/benchmark-data-extract-transform@v2
+        uses: celabshq/benchmark-data-extract-transform@v2
         with:
           name: ML-DSA Benchmark
           tool: 'cargo'
@@ -87,7 +82,7 @@ jobs:
           data-out-path: libcrux-ml-dsa/bench-processed.json
 
       - name: Upload benchmarks
-        uses: cryspen/benchmark-upload-and-plot-action@v3
+        uses: celabshq/benchmark-upload-and-plot-action@v3
         with:
           name: ML-DSA Benchmark
           input-data-path: libcrux-ml-dsa/bench-processed.json

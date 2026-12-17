@@ -1,4 +1,3 @@
-#![cfg(feature = "acvp")]
 
 use libcrux_kats::acvp::mldsa::keygen_schema::*;
 use libcrux_kats::acvp::mldsa::sign_schema::*;

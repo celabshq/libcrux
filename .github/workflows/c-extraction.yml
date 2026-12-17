@@ -3,21 +3,21 @@ name: C extraction
 # Reusable workflow that checks one C extraction. Every extraction in the
 # repository goes through this workflow, so they are all treated the same:
 #
-# - On pull requests, the committed C code is built and tested.
-# - In the merge queue, on pushes and on manual runs, the code is re-extracted
-#   in the CI Docker image. The job fails if the result differs from the
-#   committed code (ignoring the tool revisions in the file headers), and the
-#   freshly extracted code is built and tested.
+# - The code is re-extracted in the CI Docker image. The job fails if the
+#   result differs from the committed code (ignoring the tool revisions in the
+#   file headers), and the freshly extracted code is built and tested.
 #
-# Extraction is skipped when `.docker/c/` changes, because the `latest` image
-# does not contain those changes yet. `docker-c-build-test.yml` covers that
-# case by calling this workflow with the freshly built image and
-# `force-extract: true`.
+# Extraction is skipped, and the committed code is built and tested instead,
+# when `.docker/c/` changes, because the `latest` image does not contain those
+# changes yet. `docker-c-build-test.yml` covers that case by calling this
+# workflow with the freshly built image and `force-extract: true`.
 #
-# Building and testing runs on Linux (clang), macOS and Windows, using
-# `ctest` in each output directory.
+# Building and testing runs on x86_64 and aarch64 Linux (clang) and Windows,
+# using `ctest` in each output directory. macOS runners are scarce, so `c.yml`
+# builds all extractions on macOS in a single job instead.
 #
-# To add an extraction, add a case there.
+# To add an extraction, add a case there, and its outputs to the `macos` job
+# in `c.yml`.
 # Checkouts in jobs that run repository code don't keep the GITHUB_TOKEN in
 # `.git/config` (`persist-credentials: false`).
 
@@ -37,7 +37,7 @@ on:
         type: string
         default: ""
       force-extract:
-        description: "Extract even on pull requests and when .docker/c/ changed"
+        description: "Extract even when .docker/c/ changed"
         type: boolean
         default: false
 
@@ -58,7 +58,7 @@ jobs:
     steps:
       # The only place that defines what each extraction runs. `command` is a
       # JSON array of arguments that is executed without going through a
-      # shell, and `outputs` lists the output directories relative to the
+      # shell, `outputs` lists the output directories relative to the
       # repository root.
       - name: Resolve extraction
         id: resolve
@@ -96,14 +96,14 @@ jobs:
             echo "outputs=$outputs"
           } >> "$GITHUB_OUTPUT"
 
-      # This job runs no repository code. paths-filter fetches the base commit
-      # with git on pushes, so the credentials stay in place here.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: ${{ !inputs.force-extract && github.event_name != 'pull_request' }}
+      # paths-filter compares with the previous commit with git, so the
+      # credentials stay in place. This job runs no repository code.
+      - uses: actions/checkout@v7.0.1
+        if: ${{ !inputs.force-extract }}
 
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@v4.0.3
         id: changes
-        if: ${{ !inputs.force-extract && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.force-extract }}
         with:
           filters: |
             docker-c:
@@ -113,21 +113,14 @@ jobs:
         id: decide
         env:
           FORCE: ${{ inputs.force-extract }}
-          EVENT: ${{ github.event_name }}
           DOCKER_CHANGED: ${{ steps.changes.outputs.docker-c }}
         run: |
-          if [[ "$FORCE" == "true" ]]; then
-            extract=true
-          elif [[ "$EVENT" == "pull_request" ]]; then
-            echo "Pull request: building the committed code only."
-            extract=false
-          elif [[ "$DOCKER_CHANGED" == "true" ]]; then
+          if [[ "$FORCE" != "true" && "$DOCKER_CHANGED" == "true" ]]; then
             echo ".docker/c/ changed: building the committed code only (see docker-c-build-test.yml)."
-            extract=false
+            echo "extract=false" >> "$GITHUB_OUTPUT"
           else
-            extract=true
+            echo "extract=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "extract=$extract" >> "$GITHUB_OUTPUT"
 
   extract:
     needs: [setup]
@@ -144,7 +137,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -167,7 +160,7 @@ jobs:
           jq -r '.[]' <<<"$OUTPUTS" | xargs -d '\n' tar -chf extraction.tar
 
       - name: Upload extraction
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: c-extraction-${{ inputs.extraction }}
           path: extraction.tar
@@ -180,11 +173,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: c-extraction-${{ inputs.extraction }}
           path: .extraction
@@ -210,13 +203,15 @@ jobs:
     needs: [setup, extract]
     # Run when extraction succeeded or was skipped (then the committed code is
     # built).
-    if: ${{ !cancelled() && needs.setup.result == 'success' && (needs.extract.result == 'success' || needs.extract.result == 'skipped') }}
+    if: >-
+      ${{ !cancelled() && needs.setup.result == 'success'
+      && (needs.extract.result == 'success' || needs.extract.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
         os:
-          - macos-latest
           - ubuntu-latest
+          - ubuntu-24.04-arm
           - windows-latest
         output: ${{ fromJSON(needs.setup.outputs.outputs) }}
     runs-on: ${{ matrix.os }}
@@ -224,11 +219,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         if: ${{ needs.setup.outputs.extract == 'true' }}
         with:
           name: c-extraction-${{ inputs.extraction }}
@@ -243,7 +238,7 @@ jobs:
           tar -xf .extraction/extraction.tar "$OUT"
 
       - name: Set CC and CXX to Clang on Ubuntu
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           echo "CC=clang" >> $GITHUB_ENV
           echo "CXX=clang++" >> $GITHUB_ENV

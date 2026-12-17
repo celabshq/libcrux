@@ -73,8 +73,13 @@ fn test_nested_trace_report(
         let _handle = trace.emit_span("outer block");
         std::thread::sleep(Duration::from_millis(3));
 
-        let _handle2 = trace.emit_span("inner block");
-        std::thread::sleep(Duration::from_millis(2));
+        {
+            let _handle2 = trace.emit_span("inner block");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        // Without this, both spans may close at the same `Instant` on
+        // platforms with a coarse clock (e.g. Windows).
+        std::thread::sleep(Duration::from_millis(1));
     }
 
     let entries = trace.clone().report();

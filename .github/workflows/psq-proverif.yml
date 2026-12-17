@@ -13,7 +13,6 @@ name: PSQ - ProVerif
 permissions: {}
 
 on:
-  merge_group:
   pull_request:
     branches: ["dev", "main"]
     paths:
@@ -35,18 +34,17 @@ concurrency:
 
 jobs:
   reachability:
-    if: ${{ github.event_name != 'merge_group' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: hacspec/hax-actions@1f01b89579f425ad7c1e66aebbd5df7e688cb576 # main
+      - uses: $/.github/actions/hax
         with:
           hax_reference: ${{ env.HAX_REF }}
 
@@ -56,7 +54,7 @@ jobs:
       # check-pv.sh loads the ProVerif proof-libs (primitives.pvl, result.pvl)
       # from a hax checkout.
       - name: Fetch the hax ProVerif proof-libs
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: cryspen/hax
           ref: ${{ env.HAX_REF }}
