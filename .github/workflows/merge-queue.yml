@@ -24,7 +24,6 @@ env:
     --exclude libcrux-aes-fuzz
     --exclude libcrux-drbg-fuzz
     --exclude libcrux-ecdsa-fuzz
-    --exclude libcrux-ml-kem-fuzz
     --exclude libcrux-p384-fuzz
     --exclude libcrux-psq-fuzz
   TEST_FEATURES: >-
