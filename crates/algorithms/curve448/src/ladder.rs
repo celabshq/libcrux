@@ -50,14 +50,13 @@ fn ladder_bit(
     (x2, z2, x3, z3, k_t)
 }
 
-/// X448(k, u): clamps `k` (decodeScalar448), decodes `u` (reducing
-/// non-canonical values) and runs the Montgomery ladder.
+/// X448(k, u): clamps `k` (decodeScalar448), decodes `u` and runs the Montgomery ladder.
 pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let mut k = *k;
     k[0] &= 252;
     k[55] |= 128;
 
-    let x1 = fe_carry(&fe_from_bytes(u));
+    let x1 = fe_from_bytes(u);
     let mut x2 = ONE;
     let mut z2 = ZERO;
     let mut x3 = x1;

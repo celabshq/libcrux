@@ -24,6 +24,8 @@ const FOUR_P: Fe = [
 pub const ONE: Fe = [1, 0, 0, 0, 0, 0, 0, 0];
 pub const ZERO: Fe = [0, 0, 0, 0, 0, 0, 0, 0];
 
+/// `decodeUCoordinate` of RFC 7748, section 5: for X448 this is `decodeLittleEndian` (no bits
+/// are masked), with the value not reduced modulo p. Every limb is `< 2^56`.
 pub fn fe_from_bytes(b: &[u8; 56]) -> Fe {
     let mut r = [0u64; 8];
     for i in 0..8 {
