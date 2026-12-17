@@ -37,8 +37,9 @@ impl AffinePoint {
     /// Read a SEC1 uncompressed public key encoding.
     ///
     /// This function validates the correctness of the encoding, but *does
-    /// not* validate the curve point itself. For checking curve membership,
-    /// use `AffinePoint::validate`.
+    /// not* validate the curve point itself. Callers **must** check curve
+    /// membership with `AffinePoint::validate` before using the result, as
+    /// `PublicKey::from_uncompressed` does.
     ///
     /// The uncompressed encoding of a curve point P is a 97-byte slice starting with
     /// byte `0x04`, followed by 48-byte encodings of affine point

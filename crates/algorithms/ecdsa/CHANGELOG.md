@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.12] (Unreleased)
+
+### Added
+
+- [#1705](https://github.com/celabshq/libcrux/pull/1705): ECDSA on P-384 (`p384` module) with SHA-256, SHA-384 and SHA-512.
+
+### Changed
+
+- [#1705](https://github.com/celabshq/libcrux/pull/1705): `DerSignature` is now generic over its capacity (`libcrux_ecdsa::DerSignature<CAP>`); `p256::DerSignature` and `p384::DerSignature` are aliases for it.
+
 ## [0.0.11] (2026-12-09)
 
 ### Changed

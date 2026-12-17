@@ -134,7 +134,7 @@ impl ProjectivePoint {
     /// [1]: https://dl.acm.org/doi/10.5555/3081770.3081786
     /// [2]: https://eprint.iacr.org/2015/1060
     #[inline]
-    fn add(&self, other: &Self) -> Self {
+    pub(crate) fn add(&self, other: &Self) -> Self {
         let ProjectivePoint {
             x: x1,
             y: y1,
@@ -271,7 +271,7 @@ impl ProjectivePoint {
     ///
     /// This is not possible, if the input point is the point at
     /// infinity.
-    #[cfg(test)]
+    #[inline]
     pub(crate) fn to_affine(self) -> Option<AffinePoint> {
         if self.is_point_at_infinity() {
             return None;

@@ -9,12 +9,12 @@ fn generate_round_trips_through_ecdh() {
     for _ in 0..100 {
         let sk_a = PrivateKey::generate(&mut rng).unwrap();
         let sk_b = PrivateKey::generate(&mut rng).unwrap();
-        let pk_a = PublicKey::from(&sk_a);
-        let pk_b = PublicKey::from(&sk_b);
+        let pk_a = PublicKey::try_from(&sk_a).unwrap();
+        let pk_b = PublicKey::try_from(&sk_b).unwrap();
 
         // Generated keys must be valid and produce a shared secret both ways.
-        let secret_a = pk_b.ecdh(&sk_a);
-        let secret_b = pk_a.ecdh(&sk_b);
+        let secret_a = pk_b.ecdh(&sk_a).unwrap();
+        let secret_b = pk_a.ecdh(&sk_b).unwrap();
         assert_eq!(secret_a.as_ref(), secret_b.as_ref());
 
         // Public keys should round-trip through (de)serialization.

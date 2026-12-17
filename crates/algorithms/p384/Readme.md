@@ -1,6 +1,6 @@
 # NIST Curve P-384
 
-This crate implements ECDH for NIST curve P-384. It is based on P-384
+This crate implements ECDH and ECDSA for NIST curve P-384. It is based on P-384
 base field arithmetic from [Bas Spitter's fork of
 fiat-crypto][fiat-crypto] and [AU-Curves][aucurves].
 
@@ -18,6 +18,9 @@ The code in this crate aims to be secret-independent on the source code level.
 `PrivateKey` and `SharedSecret` are wiped when they are dropped. Key
 generation, ECDH and public key derivation wipe the intermediate points,
 field elements and inversion state they compute before returning.
+ECDSA signing also wipes the private key and nonce in scalar form and
+the intermediate values derived from them (`k^-1`, `r·d`, `e + r·d`, and
+the projective coordinates of `kG`).
 Bytes copied out of a key or shared secret through `AsRef` are the
 caller's to wipe. Copies made by the compiler are not covered (see
 `libcrux-secrets`).

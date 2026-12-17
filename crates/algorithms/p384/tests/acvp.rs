@@ -16,7 +16,7 @@ fn uncompressed(x: &[u8], y: &[u8]) -> Vec<u8> {
 }
 
 fn public_key_bytes(sk: &[u8; FIELD_LEN]) -> [u8; 2 * FIELD_LEN + 1] {
-    let pk = PublicKey::from(&PrivateKey::try_from(sk.as_slice()).unwrap());
+    let pk = PublicKey::try_from(&PrivateKey::try_from(sk.as_slice()).unwrap()).unwrap();
     let mut out = [0u8; 2 * FIELD_LEN + 1];
     pk.to_uncompressed(&mut out);
     out

@@ -32,7 +32,9 @@ fn ecdh_variable_pk_uncompressed(c: &mut Criterion) {
                 let sk = PrivateKey::generate(&mut rng).unwrap();
                 let mut pk_bytes = [0u8; 97];
                 let sk_i = PrivateKey::generate(&mut rng).unwrap();
-                PublicKey::from(&sk_i).to_uncompressed(&mut pk_bytes);
+                PublicKey::try_from(&sk_i)
+                    .unwrap()
+                    .to_uncompressed(&mut pk_bytes);
 
                 (sk, pk_bytes)
             },
@@ -57,7 +59,9 @@ fn ecdh_variable_pk_compressed(c: &mut Criterion) {
                 let sk = PrivateKey::generate(&mut rng).unwrap();
                 let mut pk_bytes = [0u8; 49];
                 let sk_i = PrivateKey::generate(&mut rng).unwrap();
-                PublicKey::from(&sk_i).to_compressed(&mut pk_bytes);
+                PublicKey::try_from(&sk_i)
+                    .unwrap()
+                    .to_compressed(&mut pk_bytes);
 
                 (sk, pk_bytes)
             },

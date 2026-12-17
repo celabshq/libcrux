@@ -9,11 +9,13 @@ use libcrux_p256::{
 use super::Error;
 use crate::DigestAlgorithm;
 
-pub use crate::der::DerSignature;
-
 /// The maximum length of a DER-encoded P-256 `ECDSA-Sig-Value`, as produced by
-/// [`Signature::to_der`].
-pub const DER_SIGNATURE_MAX_LEN: usize = crate::der::MAX_DER_LEN;
+/// [`Signature::to_der`]: a 2-byte SEQUENCE header and two INTEGERs of at
+/// most 2 (tag + length) + 1 (sign byte) + 32 (content) bytes each.
+pub const DER_SIGNATURE_MAX_LEN: usize = 72;
+
+/// A DER-encoded P-256 `ECDSA-Sig-Value`.
+pub type DerSignature = crate::DerSignature<DER_SIGNATURE_MAX_LEN>;
 
 /// A P-256 Signature
 #[derive(Clone, Default)]

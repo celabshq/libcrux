@@ -32,8 +32,8 @@ with the `valgrind_ct_test` cfg enabled.
 | `nist_kdf`     | NIST SP 800-56C two-step KDF and SP 800-108 feedback KDF with an undefined input key | Clean |
 | `hmac_drbg`    | HMAC-DRBG with SHA-256, SHA-384, SHA-512: instantiate, generate and reseed with undefined entropy | Clean |
 | `aes`          | AES-GCM-128/256 and AES-CCM-128/256 encrypt and decrypt with an undefined key, multiplexed and portable | Clean |
-| `p384`         | P-384 private key validation, public key derivation and ECDH with an undefined private key | Clean |
-| `ecdsa`        | ECDSA P-256 signing and public key derivation with an undefined private key and nonce | Clean |
+| `p384`         | P-384 private key validation, public key derivation, ECDH and ECDSA signing with an undefined private key and nonce | Clean |
+| `ecdsa`        | ECDSA P-256 and P-384 signing and P-256 public key derivation with an undefined private key and nonce | Clean |
 
 ## Running with Docker
 

@@ -24,6 +24,7 @@ pub(crate) use p384_64::{
 
 mod safegcd;
 mod safegcd_p384;
+pub(crate) mod safegcd_p384_order;
 
 use libcrux_secrets::Zeroize;
 

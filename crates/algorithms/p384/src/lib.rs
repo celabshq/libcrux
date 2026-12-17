@@ -1,6 +1,6 @@
 //! # Libcrux P-384
 //!
-//! This crate implements ECDH for NIST curve P-384. It is based on P-384
+//! This crate implements ECDH and ECDSA for NIST curve P-384. It is based on P-384
 //! base field arithmetic from [Bas Spitter's fork of
 //! fiat-crypto](https://github.com/spitters/fiat-crypto/) and
 //! [AU-Curves](https://github.com/AU-COBRA/AUCurves).
@@ -15,7 +15,7 @@
 //! // Construct key types
 //! let pk = PublicKey::try_from(pk_bytes).unwrap();
 //! let sk = PrivateKey::try_from(sk_bytes).unwrap();
-//! let shared_secret: SharedSecret = pk.ecdh(&sk);
+//! let shared_secret: SharedSecret = pk.ecdh(&sk).unwrap();
 //!
 //! // or derive the exported shared secret directly
 //! let shared_secret_direct = libcrux_p384::derive_ecdh(sk_bytes, pk_bytes).unwrap();
@@ -39,12 +39,17 @@
 pub(crate) mod field;
 pub(crate) mod field_ops;
 
+// Scalar Field Arithmetic for P-384
+pub(crate) mod scalar;
+
 mod constants;
 mod curve;
 mod ecdh;
+mod ecdsa;
 mod util;
 
 pub use ecdh::{private::PrivateKey, PublicKey, SharedSecret};
+pub use ecdsa::{ecdsa_sign, ecdsa_verify, EcdsaError};
 
 #[derive(Copy, Clone, Debug)]
 /// Errors that can occur during P-384 operations.
@@ -73,5 +78,5 @@ pub fn derive_ecdh(sk_bytes: &[u8], pk_bytes: &[u8]) -> Result<SharedSecret, Ecd
     let sk = PrivateKey::try_from(sk_bytes)?;
     let pk = PublicKey::try_from(pk_bytes)?;
 
-    Ok(pk.ecdh(&sk))
+    pk.ecdh(&sk)
 }

@@ -21,6 +21,7 @@ libcrux-secrets = { workspace = true, features = ["_testing-apis"] }
 libcrux-kats = { workspace = true, features = ["ecdh", "ecdsa", "kas-ecc"] }
 criterion = "0.8.0"
 hex = "0.4.3"
+libcrux-sha2.workspace = true
 rand = { workspace = true, features = ["thread_rng"] }
 
 [features]
@@ -31,6 +32,10 @@ rand = ["dep:rand"]
 harness = false
 name = "ecdh"
 required-features = ["rand"]
+
+[[bench]]
+harness = false
+name = "ecdsa"
 
 [package.metadata.docs.rs]
 all-features = true
