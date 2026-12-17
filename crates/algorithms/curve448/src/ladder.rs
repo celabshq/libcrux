@@ -29,27 +29,6 @@ fn ladder_step(x1: &Fe, x2: &Fe, z2: &Fe, x3: &Fe, z3: &Fe) -> (Fe, Fe, Fe, Fe) 
     (x2, z2, x3, z3)
 }
 
-/// One bit of the scalar: swap, step. State is `(x2, z2, x3, z3, swap)`.
-#[allow(clippy::too_many_arguments)]
-fn ladder_bit(
-    k: &[u8; 56],
-    t: usize,
-    x1: &Fe,
-    x2: &Fe,
-    z2: &Fe,
-    x3: &Fe,
-    z3: &Fe,
-    swap: u8,
-) -> (Fe, Fe, Fe, Fe, u8) {
-    let k_t = (k[t / 8] >> (t % 8)) & 1;
-    let swap = swap ^ k_t;
-    let (mut x2, mut z2, mut x3, mut z3) = (*x2, *z2, *x3, *z3);
-    x2.cswap(&mut x3, swap.classify());
-    z2.cswap(&mut z3, swap.classify());
-    let (x2, z2, x3, z3) = ladder_step(x1, &x2, &z2, &x3, &z3);
-    (x2, z2, x3, z3, k_t)
-}
-
 /// X448(k, u): clamps `k` (decodeScalar448), decodes `u` and runs the Montgomery ladder.
 pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let mut k = *k;
@@ -64,12 +43,13 @@ pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let mut swap = 0u8;
 
     for s in 0..448 {
-        let (nx2, nz2, nx3, nz3, nswap) = ladder_bit(&k, 447 - s, &x1, &x2, &z2, &x3, &z3, swap);
-        x2 = nx2;
-        z2 = nz2;
-        x3 = nx3;
-        z3 = nz3;
-        swap = nswap;
+        let t = 447 - s;
+        let k_t = (k[t / 8] >> (t % 8)) & 1;
+        swap ^= k_t;
+        x2.cswap(&mut x3, swap.classify());
+        z2.cswap(&mut z3, swap.classify());
+        (x2, z2, x3, z3) = ladder_step(&x1, &x2, &z2, &x3, &z3);
+        swap = k_t;
     }
     x2.cswap(&mut x3, swap.classify());
     z2.cswap(&mut z3, swap.classify());
