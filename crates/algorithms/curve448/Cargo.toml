@@ -1,0 +1,28 @@
+[package]
+name = "libcrux-curve448"
+description = "Curve448 (X448) ECDH library"
+version = "0.0.1"
+readme = "Readme.md"
+
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version = "1.88.0"
+repository.workspace = true
+
+[dependencies]
+libcrux-traits.workspace = true
+libcrux-secrets.workspace = true
+
+[features]
+# Arithmetic modulo the prime-order subgroup order L (used by libcrux-ed448)
+scalar = []
+
+# Checking secret independence
+check-secret-independence = [
+    "libcrux-secrets/check-secret-independence",
+    "libcrux-traits/check-secret-independence",
+]
+
+[dev-dependencies]
+libcrux-traits = { workspace = true, features = ["generic-tests"] }

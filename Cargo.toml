@@ -39,9 +39,11 @@ members = [
     "crates/algorithms/aes/fuzz",
     "crates/algorithms/chacha20poly1305",
     "crates/algorithms/curve25519",
+    "crates/algorithms/curve448",
     "crates/algorithms/ecdsa",
     "crates/algorithms/ecdsa/fuzz",
     "crates/algorithms/ed25519",
+    "crates/algorithms/ed448",
     "crates/algorithms/hkdf",
     "crates/algorithms/hmac",
     "crates/algorithms/hmac-drbg",
@@ -111,6 +113,7 @@ libcrux-blake2 = { version = "=0.0.11", path = "crates/algorithms/blake2" }
 libcrux-chacha20poly1305 = { version = "=0.0.12", path = "crates/algorithms/chacha20poly1305" }
 libcrux-poly1305 = { version = "=0.0.9", path = "crates/algorithms/poly1305" }
 libcrux-ed25519 = { version = "=0.0.12", path = "crates/algorithms/ed25519" }
+libcrux-ed448 = { version = "=0.0.1", path = "crates/algorithms/ed448", default-features = false }
 libcrux-hacl-rs = { version = "=0.0.8", path = "crates/utils/hacl-rs" }
 libcrux-hkdf = { version = "=0.0.11", path = "crates/algorithms/hkdf" }
 libcrux-hmac = { version = "=0.0.11", path = "crates/algorithms/hmac" }
@@ -137,6 +140,7 @@ libcrux-kem = { version = "=0.0.12", path = "libcrux-kem", default-features = fa
 libcrux-traits = { version = "=0.0.11", path = "traits" }
 libcrux-ecdh = { version = "=0.0.11", path = "libcrux-ecdh", default-features = false }
 libcrux-curve25519 = { version = "=0.0.11", path = "crates/algorithms/curve25519", default-features = false }
+libcrux-curve448 = { version = "=0.0.1", path = "crates/algorithms/curve448", default-features = false }
 libcrux-ml-kem = { version = "=0.0.13", path = "libcrux-ml-kem", default-features = false }
 libcrux-p256 = { version = "=0.0.11", path = "crates/algorithms/p256", default-features = false }
 libcrux-p384 = { version = "=0.0.3", path = "crates/algorithms/p384", default-features = false }
