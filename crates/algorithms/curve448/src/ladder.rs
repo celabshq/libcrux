@@ -1,6 +1,7 @@
 //! The X448 function of RFC 7748, section 5.
 
 use crate::field::*;
+use libcrux_secrets::{Classify, Swap};
 
 const A24: u64 = 39081;
 
@@ -38,14 +39,15 @@ fn ladder_bit(
     z2: &Fe,
     x3: &Fe,
     z3: &Fe,
-    swap: u64,
-) -> (Fe, Fe, Fe, Fe, u64) {
-    let k_t = ((k[t / 8] >> (t % 8)) & 1) as u64;
+    swap: u8,
+) -> (Fe, Fe, Fe, Fe, u8) {
+    let k_t = (k[t / 8] >> (t % 8)) & 1;
     let swap = swap ^ k_t;
-    let (sx2, sx3) = fe_cswap(swap, x2, x3);
-    let (sz2, sz3) = fe_cswap(swap, z2, z3);
-    let (nx2, nz2, nx3, nz3) = ladder_step(x1, &sx2, &sz2, &sx3, &sz3);
-    (nx2, nz2, nx3, nz3, k_t)
+    let (mut x2, mut z2, mut x3, mut z3) = (*x2, *z2, *x3, *z3);
+    x2.cswap(&mut x3, swap.classify());
+    z2.cswap(&mut z3, swap.classify());
+    let (x2, z2, x3, z3) = ladder_step(x1, &x2, &z2, &x3, &z3);
+    (x2, z2, x3, z3, k_t)
 }
 
 /// X448(k, u): clamps `k` (decodeScalar448), decodes `u` (reducing
@@ -60,7 +62,7 @@ pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let mut z2 = ZERO;
     let mut x3 = x1;
     let mut z3 = ONE;
-    let mut swap = 0u64;
+    let mut swap = 0u8;
 
     for s in 0..448 {
         let (nx2, nz2, nx3, nz3, nswap) = ladder_bit(&k, 447 - s, &x1, &x2, &z2, &x3, &z3, swap);
@@ -70,8 +72,8 @@ pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
         z3 = nz3;
         swap = nswap;
     }
-    let (x2, _) = fe_cswap(swap, &x2, &x3);
-    let (z2, _) = fe_cswap(swap, &z2, &z3);
+    x2.cswap(&mut x3, swap.classify());
+    z2.cswap(&mut z3, swap.classify());
 
     fe_to_bytes(&fe_mul(&x2, &fe_inv(&z2)))
 }

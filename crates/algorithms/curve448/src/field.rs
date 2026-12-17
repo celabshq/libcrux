@@ -140,19 +140,6 @@ pub fn fe_mul_small(a: &Fe, n: u64) -> Fe {
     fe_mul(a, &k)
 }
 
-/// Swap `a` and `b` iff `swap == 1`, in constant time.
-pub fn fe_cswap(swap: u64, a: &Fe, b: &Fe) -> (Fe, Fe) {
-    let mask = 0u64.wrapping_sub(swap);
-    let mut a = *a;
-    let mut b = *b;
-    for i in 0..8 {
-        let x = mask & (a[i] ^ b[i]);
-        a[i] ^= x;
-        b[i] ^= x;
-    }
-    (a, b)
-}
-
 /// a^(p-2). The exponent is public, so branching on its bits is fine.
 #[allow(clippy::manual_range_contains)]
 pub fn fe_inv(a: &Fe) -> Fe {
