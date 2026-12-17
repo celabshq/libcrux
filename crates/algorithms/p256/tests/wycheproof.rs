@@ -1,5 +1,6 @@
 use libcrux_kats::wycheproof::{ecdh, TestResult};
 use libcrux_p256::{compressed_to_raw, ecdh_api::EcdhSlice, uncompressed_to_raw};
+use libcrux_secrets::{ClassifyRef, ClassifyRefMut};
 
 fn pad_slice_to_arr(b: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
@@ -71,7 +72,11 @@ fn ecdh_secp256r1() {
             }
 
             let mut derived = [0u8; 64];
-            let result = libcrux_p256::P256::derive_ecdh(&mut derived, &pk_bytes, &sk_bytes);
+            let result = libcrux_p256::P256::derive_ecdh(
+                derived.as_mut_slice().classify_ref_mut(),
+                &pk_bytes,
+                sk_bytes.as_slice().classify_ref(),
+            );
 
             match test.result {
                 // XXX: In the future, wycheproof might add acceptable test cases which we (want to) reject.
