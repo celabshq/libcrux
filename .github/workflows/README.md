@@ -14,8 +14,10 @@
 
 - `ci.yml` tests the whole workspace at once, and every pull request runs all
   of it. A new workspace member is tested automatically. Per-crate settings
-  are `TEST_FEATURES`, `TEST_EXCLUDE`, the feature-check script, and the crate
-  lists of the sanitizer, cross and fuzz jobs.
+  are `TEST_FEATURES`, `TEST_EXCLUDE`, `.github/scripts/check-features.sh`,
+  and the crate lists of the sanitizer, cross and fuzz jobs. Tests, benches
+  and examples that need a feature declare it in `required-features`, so the
+  feature checks skip them without it.
 - Only the `test` jobs use `rust-cache`, saved on `main` only, to stay within
   the 10 GB of cache storage. `.github/actions/hax` is a copy of
   `hacspec/hax-actions` that caches the Nix store in one entry per version.
