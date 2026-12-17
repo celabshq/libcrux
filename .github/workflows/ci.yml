@@ -68,7 +68,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -132,7 +132,7 @@ jobs:
       LIBCRUX_DISABLE_SIMD128: ${{ matrix.portable && '1' || '' }}
       LIBCRUX_DISABLE_SIMD256: ${{ matrix.portable && '1' || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -156,12 +156,12 @@ jobs:
       # the longest ones, so it pays off. The other jobs are short enough that
       # restoring a cache would save little, and each cache takes up space in
       # the repository's limited cache storage.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: test-${{ matrix.name }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+      - uses: taiki-e/install-action@v2.87.21
         with:
           tool: nextest
 
@@ -195,12 +195,12 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        uses: taiki-e/install-action@v2.87.21
         with:
           tool: cargo-hack
 
@@ -301,12 +301,12 @@ jobs:
   msrv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        uses: taiki-e/install-action@v2.87.21
         with:
           tool: cargo-hack
 
@@ -332,7 +332,7 @@ jobs:
   cross-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -390,12 +390,12 @@ jobs:
       matrix:
         target: [riscv64gc-unknown-linux-gnu, armv7-unknown-linux-gnueabihf]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Install cross
-        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        uses: taiki-e/install-action@v2.87.21
         with:
           tool: cross@0.2.5
 
@@ -418,7 +418,7 @@ jobs:
       RUSTFLAGS: -Zsanitizer=address
       RUSTDOCFLAGS: -Zsanitizer=address
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -461,7 +461,7 @@ jobs:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --tool=memcheck --error-exitcode=1 --track-origins=yes
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -503,7 +503,7 @@ jobs:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -540,7 +540,7 @@ jobs:
       # https://github.com/rust-fuzz/cargo-fuzz/issues/384
       CARGO_PROFILE_RELEASE_LTO: "false"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -549,7 +549,7 @@ jobs:
 
       # Only for the cargo-fuzz binary below. Build artifacts are of no use,
       # as they are built with the latest nightly.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: fuzz
           cache-targets: false
@@ -573,10 +573,10 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984
+      - uses: emscripten-core/setup-emsdk@v16
 
       - name: Setup
         run: |
@@ -597,7 +597,7 @@ jobs:
       run:
         working-directory: specs/sha3
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -606,6 +606,16 @@ jobs:
 
       - name: 🏃🏻‍♀️ Test Release
         run: cargo test --release
+
+  # Every action is pinned to a commit in .github/workflows/actions.lock.
+  # After adding a workflow or changing a `uses:`, run `gh actions-lock`.
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
 
   # The required status check. Skipped jobs count as passed.
   ci:
@@ -622,6 +632,7 @@ jobs:
       - benchmarks
       - fuzz
       - sha3-spec
+      - actions-lock
     runs-on: ubuntu-latest
     steps:
       - name: Check results

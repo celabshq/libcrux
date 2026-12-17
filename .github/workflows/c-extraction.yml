@@ -98,10 +98,10 @@ jobs:
 
       # paths-filter compares with the previous commit with git, so the
       # credentials stay in place. This job runs no repository code.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         if: ${{ !inputs.force-extract }}
 
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@v4.0.3
         id: changes
         if: ${{ !inputs.force-extract }}
         with:
@@ -137,7 +137,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -160,7 +160,7 @@ jobs:
           jq -r '.[]' <<<"$OUTPUTS" | xargs -d '\n' tar -chf extraction.tar
 
       - name: Upload extraction
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: c-extraction-${{ inputs.extraction }}
           path: extraction.tar
@@ -173,11 +173,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: c-extraction-${{ inputs.extraction }}
           path: .extraction
@@ -219,11 +219,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         if: ${{ needs.setup.outputs.extract == 'true' }}
         with:
           name: c-extraction-${{ inputs.extraction }}

@@ -2,7 +2,7 @@
 
 | Workflow                  | What                                                                  | Required check |
 |---------------------------|-----------------------------------------------------------------------|----------------|
-| `ci.yml`                  | All Rust crates and the SHA-3 spec in `specs/`                        | `ci`           |
+| `ci.yml`                  | All Rust crates, the SHA-3 spec in `specs/`, and `actions.lock`       | `ci`           |
 | `merge-queue.yml`         | The only workflow in the merge queue: fmt and tests on x86_64 Linux   | reports all    |
 | `c.yml`                   | C extractions (`c-extraction.yml`), on `main` only                    |                |
 | `*-hax.yml`               | hax extraction and F* lax checking                                    | per workflow   |
@@ -21,6 +21,10 @@
   `hacspec/hax-actions` that caches the Nix store in one entry per version.
 - macOS runners are scarce, so macOS only runs `test (aarch64-macos)` and the
   `macos` job of `c.yml`. Other aarch64 jobs run on `ubuntu-24.04-arm`.
+- Every action is pinned to a commit in `actions.lock`. After adding a
+  workflow or changing a `uses:`, run `gh actions-lock`
+  ([gh-actions-lock](https://github.com/github/gh-actions-lock)); the
+  `actions-lock` job in `ci.yml` verifies the lockfile.
 - Pull requests may break the C extractions; they are fixed afterwards.
   Changes to `.docker/c/` are checked by `docker-c-build-test.yml`.
 

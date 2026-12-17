@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
@@ -39,7 +39,7 @@ jobs:
         run: ./hax.sh extract
 
       - name: ↑ Upload F* extraction (standard)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: fstar-extractions-portable
           path: "**/proofs/fstar"
@@ -51,7 +51,7 @@ jobs:
     needs:
       - extract-portable
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
@@ -60,7 +60,7 @@ jobs:
       - name: Use precise version of hax-lib
         run: cargo update hax-lib --precise $HAX_LIB_VERSION
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: fstar-extractions-portable
           path: .
@@ -74,7 +74,7 @@ jobs:
     needs:
       - extract-portable
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/hax
         with:
           hax_reference: hax-lib-v${{ env.HAX_LIB_VERSION }}
@@ -83,7 +83,7 @@ jobs:
       - name: Use precise version of hax-lib
         run: cargo update hax-lib --precise $HAX_LIB_VERSION
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: fstar-extractions-portable
           path: .

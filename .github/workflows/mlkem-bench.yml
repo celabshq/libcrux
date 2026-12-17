@@ -38,7 +38,7 @@ jobs:
         working-directory: libcrux-ml-kem
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Update dependencies
         run: cargo update
@@ -75,7 +75,7 @@ jobs:
         run: cargo bench --verbose $RUST_TARGET_FLAG -- --output-format bencher | tee bench.txt
 
       - name: Extract benchmarks
-        uses: cryspen/benchmark-data-extract-transform@v2
+        uses: celabshq/benchmark-data-extract-transform@v2
         with:
           name: ML-KEM Benchmark
           tool: 'cargo'
@@ -84,7 +84,7 @@ jobs:
           data-out-path: libcrux-ml-kem/bench-processed.json
 
       - name: Upload benchmarks
-        uses: cryspen/benchmark-upload-and-plot-action@v3
+        uses: celabshq/benchmark-upload-and-plot-action@v3
         with:
           name: ML-KEM Benchmark
           input-data-path: libcrux-ml-kem/bench-processed.json
