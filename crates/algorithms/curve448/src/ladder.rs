@@ -42,8 +42,7 @@ pub(crate) fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let mut z3 = ONE;
     let mut swap = 0u8;
 
-    for s in 0..448 {
-        let t = 447 - s;
+    for t in (0..448).rev() {
         let k_t = (k[t / 8] >> (t % 8)) & 1;
         swap ^= k_t;
         x2.cswap(&mut x3, swap.classify());

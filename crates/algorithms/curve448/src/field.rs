@@ -93,8 +93,7 @@ fn mul_acc(a: &Fe, b: &Fe) -> [u128; 15] {
 /// Descending order so that folded-into limbs >= 8 are processed later.
 fn mul_fold(t: &[u128; 15]) -> [u128; 15] {
     let mut t = *t;
-    for s in 0..7 {
-        let k = 14 - s;
+    for k in (8..15).rev() {
         let v = t[k];
         t[k - 8] += v;
         t[k - 4] += v;
@@ -147,8 +146,7 @@ pub fn fe_mul_small(a: &Fe, n: u64) -> Fe {
 pub fn fe_inv(a: &Fe) -> Fe {
     // p - 2 = [223 ones][0][222 ones][0][1], from the top bit down.
     let mut r = ONE;
-    for s in 0..448usize {
-        let i = 447 - s;
+    for i in (0..448usize).rev() {
         r = fe_sqr(&r);
         if i == 0 || (i >= 2 && i <= 223) || i >= 225 {
             r = fe_mul(&r, a);
