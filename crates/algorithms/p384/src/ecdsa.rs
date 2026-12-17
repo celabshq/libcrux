@@ -51,19 +51,31 @@ pub fn ecdsa_sign(
     private_key: &PrivateKey,
     nonce: &[u8; FP_NUM_BYTES],
 ) -> Result<([u8; FP_NUM_BYTES], [u8; FP_NUM_BYTES]), EcdsaError> {
-    if !is_valid_scalar(nonce) {
+    let valid_nonce = is_valid_scalar(nonce);
+    // Declassification: Whether the nonce is valid is public.
+    libcrux_secrets::mem_requests::ct_declassify(&valid_nonce);
+    if !valid_nonce {
         return Err(EcdsaError::InvalidNonce);
     }
 
     // R = kG is never the point at infinity for 0 < k < n. The projective
     // coordinates of R leak information about k, so they are wiped.
     let mut r_projective = ProjectivePoint::generator().scalar_mul(nonce);
-    let r_point = r_projective.to_affine();
+    let at_infinity = r_projective.is_point_at_infinity();
+    // Declassification: The check never fails, so its outcome is public.
+    libcrux_secrets::mem_requests::ct_declassify(&at_infinity);
+    if at_infinity {
+        r_projective.zeroize();
+        return Err(EcdsaError::SigningError);
+    }
+    let mut r_point = r_projective.to_affine_non_inf();
     r_projective.zeroize();
-    let mut r_point = r_point.ok_or(EcdsaError::SigningError)?;
     let r = sc_from_be_bytes_reduced(&r_point.x.to_be_bytes());
     r_point.zeroize();
-    if sc_is_zero(&r) {
+    let r_is_zero = sc_is_zero(&r);
+    // Declassification: `r` is part of the signature, so whether it is zero is public.
+    libcrux_secrets::mem_requests::ct_declassify(&r_is_zero);
+    if r_is_zero {
         return Err(EcdsaError::SigningError);
     }
 
@@ -84,7 +96,10 @@ pub fn ecdsa_sign(
     rd.zeroize();
     e_plus_rd.zeroize();
 
-    if sc_is_zero(&s) {
+    let s_is_zero = sc_is_zero(&s);
+    // Declassification: `s` is part of the signature, so whether it is zero is public.
+    libcrux_secrets::mem_requests::ct_declassify(&s_is_zero);
+    if s_is_zero {
         return Err(EcdsaError::SigningError);
     }
 
