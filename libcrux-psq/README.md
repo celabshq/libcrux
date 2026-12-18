@@ -79,12 +79,12 @@ Inputs of R (Responder):
     
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(ss_dh_outer, tx0)
     if pqek_R provided
         (enc_pq, ss_pq) <- PQKEM.Encapsulate(pqek_R)
-    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq] | inner_aad)
     ss_dh_inner = DH.Derive(priv_I, pub_R)
     K_1 = KDF(K_0 | ss_dh_inner | [ss_pq], tx1)
     ctxt_inner <- AEAD.Encrypt(K_1, registration_payload, registration_inner_aad)
@@ -93,13 +93,13 @@ I:
 I -> R: (epub_I, ctxt_outer, registration_outer_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(priv_R, epub_I)
     K_0 = KDF(ss_dh_outer, tx0)
     (pub_I | ctxt_inner | registration_inner_aad | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
     if enc_pq provided
         ss_pq <- PQKEM.Decapsulate(pqdk_R, enc_pq)
-    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | pub_I | [pqek_S] | [enc_pq] | inner_aad)
     ss_dh_inner = DH.Derive(priv_R, pub_I)
     K_1 = KDF(K_0 | ss_dh_inner | [ss_pq], tx1)
     registration_payload = AEAD.Decrypt(K_1, ctxt_inner, registration_inner_aad)
@@ -107,7 +107,7 @@ R:
     response_payload <- f(registration_payload)
     ...
     (epriv_R, epub_R) <- DH.KeyGen()
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response_1 = DH.Derive(epriv_R, pub_I)
     ss_dh_response_2 = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_1 | ss_dh_response_1 | ss_dh_response_2, tx2)
@@ -116,7 +116,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I: 
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response_1 = DH.Derive(priv_I, epub_R)
     ss_dh_response_2 = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_1 | ss_dh_response_1 | ss_dh_response_2, tx2)
@@ -146,12 +146,12 @@ Inputs of R:
     
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(ss_dh_outer, tx0)
     if pqpk_R provided
         (enc_pq, ss_pq) <- PQKEM.Encapsulate(pqpk_S)
-    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq] | inner_aad)
     sigC = Sig.Sign(priv_I, tx1)
     K_1 = KDF(K_0 | [ss_pq], tx1 | sigC)
     ctxt_inner <- AEAD.Encrypt(K_1, registration_payload, registration_inner_aad)
@@ -160,11 +160,11 @@ I:
 I -> R: (epub_I, ctxt_outer, registration_outer_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     ss_dh_outer = DH.Derive(priv_R, epub_I)
     K_0 = KDF(ss_dh_outer)
     (vk_I | ctxt_inner | registration_inner_aad | sigC | [enc_pq]) = AEAD.Decrypt(K_0, ctxt_outer, registration_outer_aad)
-    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq])
+    tx1 = hash(1 | tx0 | vk_I | [pqpk_S] | [enc_pq] | inner_aad)
     if !Sig.Verify(vk_I, tx1, sigC)
         abort
     if enc_pq provided
@@ -175,7 +175,7 @@ R:
     response_payload <- f(registration_payload)
     ...
     (epriv_R = y, epub_R = g^y) <- DH.KeyGen()
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_1 | ss_dh_response, tx2)
     ctxt_response <- AEAD.Encrypt(K_2, response_payload, response_aad)
@@ -183,7 +183,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I: 
-    tx2 = hash(2 | tx1 | epub_R)
+    tx2 = hash(2 | tx1 | epub_R | response_aad)
     ss_dh_response = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_1 | ss_dh_response, tx2)
     response_payload = AEAD.Decrypt(K_2, ctxt_response, response_aad)
@@ -211,7 +211,7 @@ Inputs of R (Responder):
 
 I: 
     (epriv_I, epub_I) <- DH.KeyGen()
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     dh_shared_secret_query = DH.Derive(epriv_I, pub_R)
     K_0  = KDF(dh_shared_secret_query, tx0)
     ctxt_query <- AEAD.Encrypt(K_0, query_payload, query_aad)
@@ -219,7 +219,7 @@ I:
 I -> R: (epub_I, ctxt_query, query_aad)
 
 R:
-    tx0 = hash(0 | context | pub_R | epub_I)
+    tx0 = hash(0 | label | version | ciphersuite | context | pub_R | [pqek_R] | epub_I | outer_aad)
     dh_shared_secret_query = DH.Derive(priv_R, epub_I)
     K_0 = KDF(dh_shared_secret_query, tx0)
     query_payload = AEAD.Decrypt(K_0, ctxt_query, query_aad)
@@ -227,7 +227,7 @@ R:
     response_payload <- f(query_payload)
     ...
     (epriv_R, epub_R) <- DH.KeyGen()
-    tx2 = hash(2 | tx0 | epub_R)
+    tx2 = hash(2 | tx0 | epub_R | response_aad)
     dh_shared_secret_response_1 = DH.Derive(priv_R, epub_I)
     dh_shared_secret_response_2 = DH.Derive(epriv_R, epub_I)
     K_2 = KDF(K_0 | dh_shared_secret_response_1 | dh_shared_secret_response_2, tx2)
@@ -236,7 +236,7 @@ R:
 R -> I: (epub_R, ctxt_response, response_aad)
 
 I:
-    tx2 = hash(2 | tx0 | epub_R)
+    tx2 = hash(2 | tx0 | epub_R | response_aad)
     dh_shared_secret_response_1 = DH.Derive(epriv_I, pub_R)
     dh_shared_secret_response_2 = DH.Derive(epriv_I, epub_R)
     K_2 = KDF(K_0 | dh_shared_secret_response_1 | dh_shared_secret_response_2, tx2)
@@ -352,6 +352,16 @@ AEAD encryption keys are obtained using a key derivation function.
 ### Cryptographic Hashing
 A cryptographic hash function `hash` is used to keep a running hash of
 the protocol transcript.
+
+### Versioning
+The first byte of every handshake message is the numeric
+protocol version (currently `1`). Receivers reject messages with an
+unknown version before any cryptographic processing.  In `tx0`,
+`label` is the constant `libcrux-psq` and `version` is the protocol
+version, so the version is bound into all derived keys.
+
+Serialized sessions also contain the protocol version byte and it is
+checked on deserialization.
 
 ### (De)-Serialization
 Messages and primitive inputs, e.g. to hash functions or KDFs, in PSQ

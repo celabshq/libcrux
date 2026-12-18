@@ -7,9 +7,10 @@ use tls_codec::{
 };
 
 use super::{Session, SessionError as Error};
-#[cfg(feature = "nonce-control")]
-use crate::aead::NONCE_LEN;
-use crate::{aead::AEADKeyNonce, traits::Channel};
+use crate::{
+    aead::{AEADKeyNonce, NONCE_LEN},
+    traits::Channel,
+};
 
 #[derive(TlsSerialize, TlsSize)]
 /// A message to be sent on the transport channel. (Serialization helper)
@@ -56,25 +57,87 @@ pub struct Transport {
     channel_identifier: u64,
 }
 
+/// The maximum payload length of a transport message. We match the
+/// maximum payload length of Noise.
+const MAX_PAYLOAD_LEN: usize = 65535;
+
+/// Derive the `(send_key, recv_key)` pair for the next channel of
+/// `session`.
+fn derive_channel_keys(
+    session: &Session,
+    is_initiator: bool,
+) -> Result<(AEADKeyNonce, AEADKeyNonce), Error> {
+    if is_initiator {
+        Ok((
+            derive_i2r_channel_key(session)?,
+            derive_r2i_channel_key(session)?,
+        ))
+    } else {
+        Ok((
+            derive_r2i_channel_key(session)?,
+            derive_i2r_channel_key(session)?,
+        ))
+    }
+}
+
+fn check_payload_len(payload: &[u8]) -> Result<(), Error> {
+    if payload.len() > MAX_PAYLOAD_LEN {
+        return Err(Error::PayloadTooLong(payload.len()));
+    }
+    Ok(())
+}
+
+fn serialize_message(
+    channel_identifier: u64,
+    ciphertext: &[u8],
+    tag: [u8; 16],
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    TransportMessageOut {
+        channel_identifier,
+        ciphertext: VLByteSlice(ciphertext),
+        tag,
+    }
+    .tls_serialize(&mut &mut out[..])
+    .map_err(Error::Serialize)
+}
+
+/// Deserialize a message, returning it and the number of bytes read.
+fn deserialize_message(message: &[u8]) -> Result<(TransportMessage, usize), Error> {
+    let message =
+        TransportMessage::tls_deserialize(&mut Cursor::new(message)).map_err(Error::Deserialize)?;
+    let bytes_deserialized = message.tls_serialized_len();
+    Ok((message, bytes_deserialized))
+}
+
+/// Check that `message` belongs to the channel and that its payload fits
+/// into `out`.
+fn check_message(
+    channel_identifier: u64,
+    message: &TransportMessage,
+    out: &[u8],
+) -> Result<(), Error> {
+    if channel_identifier != message.channel_identifier {
+        return Err(Error::IdentifierMismatch);
+    }
+    if out.len() < message.ciphertext.len() {
+        return Err(Error::OutputBufferShort);
+    }
+    Ok(())
+}
+
 impl Transport {
     /// Create a new channel from a `Session`.
     ///
     /// The `is_initiator` argument decides which derived key is used for
     /// sending and which for receiving of messages.
     pub(crate) fn new(session: &Session, is_initiator: bool) -> Result<Self, Error> {
-        if is_initiator {
-            Ok(Self {
-                send_key: derive_i2r_channel_key(session)?,
-                recv_key: derive_r2i_channel_key(session)?,
-                channel_identifier: session.channel_counter,
-            })
-        } else {
-            Ok(Self {
-                send_key: derive_r2i_channel_key(session)?,
-                recv_key: derive_i2r_channel_key(session)?,
-                channel_identifier: session.channel_counter,
-            })
-        }
+        let (send_key, recv_key) = derive_channel_keys(session, is_initiator)?;
+        Ok(Self {
+            send_key,
+            recv_key,
+            channel_identifier: session.channel_counter,
+        })
     }
 
     /// Returns the channel identifier.
@@ -82,35 +145,8 @@ impl Transport {
         self.channel_identifier
     }
 
-    /// Set the nonce used for encrypting outgoing messages.
-    #[cfg(feature = "nonce-control")]
-    pub fn set_sender_nonce(&mut self, nonce: &[u8; NONCE_LEN]) {
-        self.send_key.set_nonce(nonce);
-    }
-
-    /// Set the nonce used for decrypting incoming messages.
-    #[cfg(feature = "nonce-control")]
-    pub fn set_receiver_nonce(&mut self, nonce: &[u8; NONCE_LEN]) {
-        self.recv_key.set_nonce(nonce);
-    }
-
-    /// Get the current nonce used for encrypting outgoing messages.
-    #[cfg(feature = "nonce-control")]
-    pub fn sender_nonce(&self) -> &[u8; NONCE_LEN] {
-        self.send_key.nonce()
-    }
-
-    /// Get the current nonce used for decrypting incoming messages.
-    #[cfg(feature = "nonce-control")]
-    pub fn receiver_nonce(&self) -> &[u8; NONCE_LEN] {
-        self.recv_key.nonce()
-    }
-
     fn prepare_message_contents(&mut self, payload: &[u8]) -> Result<(Vec<u8>, [u8; 16]), Error> {
-        // We match the maximum payload length of Noise.
-        if payload.len() > 65535 {
-            return Err(Error::PayloadTooLong(payload.len()));
-        }
+        check_payload_len(payload)?;
         let mut ciphertext = vec![0u8; payload.len()];
         let tag = self.send_key.encrypt(payload, &[], &mut ciphertext)?;
 
@@ -118,13 +154,7 @@ impl Transport {
     }
 
     fn process_message(&mut self, message: &TransportMessage, out: &mut [u8]) -> Result<(), Error> {
-        if self.channel_identifier != message.channel_identifier {
-            return Err(Error::IdentifierMismatch);
-        }
-
-        if out.len() < message.ciphertext.as_slice().len() {
-            return Err(Error::OutputBufferShort);
-        }
+        check_message(self.channel_identifier, message, out)?;
 
         self.recv_key.decrypt_out(
             message.ciphertext.as_slice(),
@@ -140,23 +170,11 @@ impl Transport {
 impl Channel<Error, TransportMessage> for Transport {
     fn write_message(&mut self, payload: &[u8], out: &mut [u8]) -> Result<usize, Error> {
         let (ciphertext, tag) = self.prepare_message_contents(payload)?;
-
-        let message = TransportMessageOut {
-            channel_identifier: self.channel_identifier,
-            ciphertext: VLByteSlice(ciphertext.as_ref()),
-            tag,
-        };
-
-        message
-            .tls_serialize(&mut &mut out[..])
-            .map_err(Error::Serialize)
+        serialize_message(self.channel_identifier, &ciphertext, tag, out)
     }
 
     fn read_message(&mut self, message: &[u8], out: &mut [u8]) -> Result<(usize, usize), Error> {
-        let message = TransportMessage::tls_deserialize(&mut Cursor::new(message))
-            .map_err(Error::Deserialize)?;
-
-        let bytes_deserialized = message.tls_serialized_len();
+        let (message, bytes_deserialized) = deserialize_message(message)?;
 
         self.process_message(&message, out)?;
 
@@ -184,6 +202,140 @@ impl Channel<Error, TransportMessage> for Transport {
     ) -> Result<Vec<u8>, Error> {
         let mut out = vec![0; message.ciphertext.len()];
         self.process_message(&message, &mut out)?;
+        Ok(out)
+    }
+}
+
+/// A secure channel derived from a long-term session, whose AEAD nonces
+/// are chosen by the caller.
+///
+/// Every message is encrypted and decrypted under the nonce passed
+/// with it; the channel keeps no nonce state. Interoperable with
+/// [`Transport`] when nonces are manually matched to [`Transport`]s
+/// increment.
+///
+/// The channel identifier is included in every `TransportMessage` sent
+/// on the channel, and receiving a `TransportMessage` without matching
+/// channel identifier results in an error.
+///
+/// **Warning**: Encrypting two messages under the same nonce on a
+/// channel destroys confidentiality and integrity. The caller must use
+/// each nonce for at most one message per direction.
+pub struct NonceControlledTransport {
+    /// Key used for AEAD-encrypting messages to be sent
+    send_key: AEADKeyNonce,
+    /// Key used for AEAD-decrypting received messages
+    recv_key: AEADKeyNonce,
+    /// Identifier sent with each message on this channel. Stays constant
+    /// during the lifetime of the channel
+    channel_identifier: u64,
+}
+
+impl NonceControlledTransport {
+    /// Create a new channel from a `Session`.
+    ///
+    /// The `is_initiator` argument decides which derived key is used for
+    /// sending and which for receiving of messages.
+    pub(crate) fn new(session: &Session, is_initiator: bool) -> Result<Self, Error> {
+        let (send_key, recv_key) = derive_channel_keys(session, is_initiator)?;
+        Ok(Self {
+            send_key,
+            recv_key,
+            channel_identifier: session.channel_counter,
+        })
+    }
+
+    /// Returns the channel identifier.
+    pub fn identifier(&self) -> u64 {
+        self.channel_identifier
+    }
+
+    fn encrypt(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        payload: &[u8],
+    ) -> Result<(Vec<u8>, [u8; 16]), Error> {
+        check_payload_len(payload)?;
+        let mut ciphertext = vec![0u8; payload.len()];
+        let tag = self
+            .send_key
+            .encrypt_with_nonce(nonce, payload, &[], &mut ciphertext)?;
+
+        Ok((ciphertext, tag))
+    }
+
+    fn decrypt(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        message: &TransportMessage,
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        check_message(self.channel_identifier, message, out)?;
+        let len = message.ciphertext.len();
+        self.recv_key.decrypt_with_nonce(
+            nonce,
+            message.ciphertext.as_slice(),
+            &message.tag,
+            &[],
+            &mut out[..len],
+        )?;
+        Ok(len)
+    }
+
+    /// Encrypt `payload` under `nonce` and write the message to `out`.
+    ///
+    /// Returns the number of bytes written to `out`.
+    pub fn write_message(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        payload: &[u8],
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        let (ciphertext, tag) = self.encrypt(nonce, payload)?;
+        serialize_message(self.channel_identifier, &ciphertext, tag, out)
+    }
+
+    /// Read the message in `message` and decrypt its payload under
+    /// `nonce` into `out`.
+    ///
+    /// Returns a pair of `(bytes_deserialized, bytes_written)`, where
+    /// `bytes_deserialized` is the number of bytes read from `message`
+    /// and `bytes_written` is the number of bytes written to `out`.
+    pub fn read_message(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        message: &[u8],
+        out: &mut [u8],
+    ) -> Result<(usize, usize), Error> {
+        let (message, bytes_deserialized) = deserialize_message(message)?;
+        let out_bytes_written = self.decrypt(nonce, &message, out)?;
+        Ok((bytes_deserialized, out_bytes_written))
+    }
+
+    /// Encrypt `payload` under `nonce`, leaving wire serialization to the
+    /// caller.
+    pub fn write_message_external_encoding(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        payload: &[u8],
+    ) -> Result<TransportMessage, Error> {
+        let (ciphertext, tag) = self.encrypt(nonce, payload)?;
+        Ok(TransportMessage {
+            channel_identifier: self.channel_identifier,
+            ciphertext,
+            tag,
+        })
+    }
+
+    /// Decrypt the payload of a message, deserialized from the wire by the
+    /// caller, under `nonce`.
+    pub fn read_message_external_encoding(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        message: &TransportMessage,
+    ) -> Result<Vec<u8>, Error> {
+        let mut out = vec![0; message.ciphertext.len()];
+        self.decrypt(nonce, message, &mut out)?;
         Ok(out)
     }
 }

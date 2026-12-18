@@ -136,6 +136,19 @@ impl CiphersuiteName {
         Self::X25519_NONE_X25519_CHACHA20POLY1305_HKDFSHA256
     }
 
+    /// Whether this ciphersuite uses a PQ responder KEM.
+    pub(crate) fn has_pq_responder_kem(&self) -> bool {
+        !matches!(
+            self,
+            CiphersuiteName::X25519_NONE_X25519_CHACHA20POLY1305_HKDFSHA256
+                | CiphersuiteName::X25519_NONE_X25519_AESGCM128_HKDFSHA256
+                | CiphersuiteName::X25519_NONE_ED25519_CHACHA20POLY1305_HKDFSHA256
+                | CiphersuiteName::X25519_NONE_ED25519_AESGCM128_HKDFSHA256
+                | CiphersuiteName::X25519_NONE_MLDSA65_CHACHA20POLY1305_HKDFSHA256
+                | CiphersuiteName::X25519_NONE_MLDSA65_AESGCM128_HKDFSHA256
+        )
+    }
+
     /// Coerce the responder ciphersuite into a compatible working
     /// ciphersuite for a given handshake.
     ///

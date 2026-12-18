@@ -11,7 +11,7 @@ use crate::{
         derive_k0, derive_k1_dh, derive_k1_sig,
         dhkem::{DHKeyPair, DHPrivateKey, DHPublicKey, DHSharedSecret},
         responder::ResponderRegistrationPayload,
-        transcript::{sign_tx1, tx2, Transcript},
+        transcript::{sign_tx1, tx2, Transcript, PROTOCOL_VERSION},
         write_output, AuthMessageOut, HandshakeError as Error, HandshakeMessage,
         HandshakeMessageOut, InnerMessageOut, K2IkmRegistrationDh, K2IkmRegistrationSig,
         ToTransportState,
@@ -61,10 +61,13 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         let initiator_ephemeral_keys = DHKeyPair::new(&mut rng)?;
 
         let (tx0, k0) = derive_k0(
+            ciphersuite.name(),
             ciphersuite.kex,
             &initiator_ephemeral_keys.pk,
             &initiator_ephemeral_keys.sk,
+            ciphersuite.peer_pq_encapsulation_key(),
             ctx,
+            outer_aad,
             false,
             ciphersuite.aead_type(),
         )?;
@@ -87,13 +90,46 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         })
     }
 
+    /// Process the responder's message. On failure, the initiator state is
+    /// restored so that a (valid) response can still be processed.
     fn read_decoded_message(
         &mut self,
         responder_msg: &HandshakeMessage,
         state: Box<WaitingState>,
     ) -> Result<Vec<u8>, Error> {
+        match self.process_response(responder_msg, &state) {
+            Ok((tx2, k2, payload)) => {
+                self.state = RegistrationInitiatorState::ToTransport(
+                    ToTransportState {
+                        tx2,
+                        k2,
+                        initiator_authenticator: None,
+                        pq: self.ciphersuite.is_pq(),
+                    }
+                    .into(),
+                );
+                Ok(payload)
+            }
+            Err(e) => {
+                self.state = RegistrationInitiatorState::Waiting(state);
+                Err(e)
+            }
+        }
+    }
+
+    fn process_response(
+        &self,
+        responder_msg: &HandshakeMessage,
+        state: &WaitingState,
+    ) -> Result<(Transcript, AEADKeyNonce, Vec<u8>), Error> {
+        responder_msg.check_version()?;
+        // The responder answers under the ciphersuite the initiator proposed.
+        if responder_msg.ciphersuite != self.ciphersuite.name() {
+            return Err(Error::UnsupportedCiphersuite);
+        }
+
         // Derive K2
-        let tx2 = tx2(&state.tx1, &responder_msg.pk)?;
+        let tx2 = tx2(&state.tx1, &responder_msg.pk, responder_msg.aad.as_slice())?;
         let mut k2 = match self.ciphersuite.auth {
             crate::handshake::ciphersuite::initiator::Auth::DH(dhkey_pair) => {
                 derive_k2_registration_initiator_dh(
@@ -123,17 +159,7 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
             responder_msg.aad.as_slice(),
         )?;
 
-        self.state = RegistrationInitiatorState::ToTransport(
-            ToTransportState {
-                tx2,
-                k2,
-                initiator_authenticator: None,
-                pq: self.ciphersuite.is_pq(),
-            }
-            .into(),
-        );
-
-        Ok(registration_response.0.into())
+        Ok((tx2, k2, registration_response.0.into()))
     }
 
     fn read_state(&mut self) -> Result<Box<WaitingState>, Error> {
@@ -165,8 +191,9 @@ impl<'a, Rng: TryCryptoRng> RegistrationInitiator<'a, Rng> {
         let (signature, tx1) = sign_tx1(
             &state.tx0,
             self.ciphersuite.auth,
-            self.ciphersuite.pq.into(),
+            self.ciphersuite.peer_pq_encapsulation_key(),
             &pq_encapsulation_serialized,
+            self.inner_aad,
             &mut self.rng,
         )?;
         let (k1, outer_ciphertext, outer_tag) = match self.ciphersuite.auth {
@@ -267,6 +294,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
             self.prepare_message_contents(payload, &mut old_state)?;
 
         let msg = HandshakeMessageOut {
+            version: PROTOCOL_VERSION,
             pk: &old_state.initiator_ephemeral_keys.pk,
             ciphertext: VLByteSlice(&outer_ciphertext),
             tag: outer_tag,
@@ -295,13 +323,12 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
         message_bytes: &[u8],
         out: &mut [u8],
     ) -> Result<(usize, usize), Error> {
-        let old_state = self.read_state()?;
-
         // Deserialize the message.
         let responder_msg = HandshakeMessage::tls_deserialize(&mut Cursor::new(&message_bytes))
             .map_err(Error::Deserialize)?;
         let bytes_deserialized = responder_msg.tls_serialized_len();
 
+        let old_state = self.read_state()?;
         let registration_response = self.read_decoded_message(&responder_msg, old_state)?;
 
         let out_bytes_written = write_output(&registration_response, out)?;
@@ -319,6 +346,7 @@ impl<'a, Rng: TryCryptoRng> Channel<Error, HandshakeMessage> for RegistrationIni
             self.prepare_message_contents(payload, &mut old_state)?;
 
         let message = HandshakeMessage {
+            version: PROTOCOL_VERSION,
             pk: old_state.initiator_ephemeral_keys.pk,
             ciphertext: outer_ciphertext,
             tag: outer_tag,

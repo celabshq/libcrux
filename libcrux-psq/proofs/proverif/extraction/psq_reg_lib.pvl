@@ -141,9 +141,10 @@ letfun mk_responder_full(cs: bitstring, ctx: bitstring, aad: bitstring, rng: bit
     libcrux_psq__handshake__responder__ResponderState__Initial(),
     cs, None, recent0, rk_bound, ctx, aad, rng).
 (* Package the responder's (resp_eph_pk, MessageCiphertext) into the response
-   HandshakeMessage the initiator reads (pk, ciphertext, tag, aad, ciphersuite). *)
+   HandshakeMessage the initiator reads (PROTOCOL_VERSION, pk, ciphertext, tag, aad, ciphersuite). *)
 letfun mk_response_msg(resp_eph_pk: bitstring, mc: bitstring, aad: bitstring, name: bitstring) =
   libcrux_psq__handshake__HandshakeMessage__HandshakeMessage(
+    libcrux_psq__handshake__transcript__PROTOCOL_VERSION(),
     resp_eph_pk, mc_ct(mc), mc_tag(mc), aad, name).
 
 (* Build a Responder with working_ciphersuite pre-set (auth core skips coerce):

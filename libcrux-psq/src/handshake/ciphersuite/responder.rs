@@ -28,24 +28,6 @@ pub(crate) enum PqKemKeyPair<'a> {
     ),
 }
 
-impl<'a> PqKemKeyPair<'a> {
-    pub(crate) fn encapsulation_key(&self) -> Option<PQEncapsulationKey<'a>> {
-        match self {
-            PqKemKeyPair::None => None,
-            PqKemKeyPair::MlKem(_, ml_kem_public_key) => {
-                Some(PQEncapsulationKey::MlKem(ml_kem_public_key))
-            }
-            #[cfg(feature = "classic-mceliece")]
-            PqKemKeyPair::Cmc(_, public_key) => Some(PQEncapsulationKey::CMC(public_key)),
-            #[cfg(not(feature = "classic-mceliece"))]
-            PqKemKeyPair::Cmc(_, _) => {
-                // We can never reach this because the ciphersuite can only be constructed with the feature turned on.
-                unreachable!("unsupported ciphersuite")
-            }
-        }
-    }
-}
-
 impl<'a> From<(&'a MlKem768PrivateKey, &'a MlKem768PublicKey)> for PqKemKeyPair<'a> {
     fn from(value: (&'a MlKem768PrivateKey, &'a MlKem768PublicKey)) -> Self {
         PqKemKeyPair::MlKem(value.0, value.1)

@@ -25,6 +25,8 @@ pub enum HandshakeError {
     PayloadTooLong,
     ChannelError,
     UnsupportedCiphersuite,
+    /// The message carries an unsupported protocol version.
+    UnsupportedVersion(u8),
     RateLimit,
     Storage,
     OtherError,
@@ -72,7 +74,10 @@ use transcript::Transcript;
 use crate::{
     aead::{AEADError, AEADKeyNonce, AeadType},
     handshake::{
-        ciphersuite::{types::PQSharedSecret, CiphersuiteName},
+        ciphersuite::{
+            types::{PQEncapsulationKey, PQSharedSecret},
+            CiphersuiteName,
+        },
         dhkem::{DHPrivateKey, DHPublicKey, DHSharedSecret},
         types::{Authenticator, ProvideAuthenticator, Signature, SignatureVerificationKey},
     },
@@ -80,7 +85,6 @@ use crate::{
 
 pub(crate) mod dhkem;
 pub(crate) mod initiator;
-// pub mod pqkem;
 pub(crate) mod responder;
 pub(crate) mod transcript;
 
@@ -97,6 +101,8 @@ pub(crate) struct ToTransportState {
 #[derive(TlsDeserialize, TlsSize)]
 /// A PSQ handshake message.
 pub struct HandshakeMessage {
+    /// The protocol version, see [`transcript::PROTOCOL_VERSION`]
+    version: u8,
     /// A Diffie-Hellman KEM public key
     pk: DHPublicKey,
     /// The AEAD-encrypted message payload
@@ -107,6 +113,16 @@ pub struct HandshakeMessage {
     aad: Vec<u8>,
     /// The handshake ciphersuite for this message
     ciphersuite: CiphersuiteName,
+}
+
+impl HandshakeMessage {
+    /// Reject messages with an unsupported protocol version.
+    pub(crate) fn check_version(&self) -> Result<(), HandshakeError> {
+        if self.version != transcript::PROTOCOL_VERSION {
+            return Err(HandshakeError::UnsupportedVersion(self.version));
+        }
+        Ok(())
+    }
 }
 
 #[derive(TlsDeserialize, TlsSize)]
@@ -166,6 +182,7 @@ pub(crate) struct InnerMessageOut<'a> {
 #[derive(TlsSerialize, TlsSize)]
 /// A PSQ handshake message. (Serialization helper)
 pub(crate) struct HandshakeMessageOut<'a> {
+    version: u8,
     pk: &'a DHPublicKey,
     ciphertext: VLByteSlice<'a>,
     tag: [u8; 16], // XXX: implement Serialize for &[T; N]
@@ -184,10 +201,13 @@ pub(crate) fn write_output(payload: &[u8], out: &mut [u8]) -> Result<usize, Hand
 
 // K0 = KDF(g^xs, tx0)
 pub(super) fn derive_k0(
+    ciphersuite: CiphersuiteName,
     peer_pk: &DHPublicKey,
     own_pk: &DHPublicKey,
     own_sk: &DHPrivateKey,
+    responder_pq_pk: Option<PQEncapsulationKey>,
     ctx: &[u8],
+    outer_aad: &[u8],
     is_responder: bool,
     aead_type: AeadType,
 ) -> Result<(Transcript, AEADKeyNonce), HandshakeError> {
@@ -197,9 +217,23 @@ pub(super) fn derive_k0(
     }
 
     let tx0 = if is_responder {
-        transcript::tx0(ctx, own_pk, peer_pk)?
+        transcript::tx0(
+            ciphersuite,
+            ctx,
+            own_pk,
+            responder_pq_pk,
+            peer_pk,
+            outer_aad,
+        )?
     } else {
-        transcript::tx0(ctx, peer_pk, own_pk)?
+        transcript::tx0(
+            ciphersuite,
+            ctx,
+            peer_pk,
+            responder_pq_pk,
+            own_pk,
+            outer_aad,
+        )?
     };
     let ikm = K0Ikm {
         g_xs: &DHSharedSecret::derive(own_sk, peer_pk)?,

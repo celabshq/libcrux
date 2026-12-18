@@ -326,6 +326,9 @@ if [ -f "$EX/analysis_reg_dh_msg1.pv" ]; then
     SanityRespRegDHReachable=false ForwardInitiatorAuth=true
     ForwardInitiatorAuthTimed=true RegPayloadHNDLSecrecy=true K1Secrecy=true
     SanityRegPayloadLeaks=false"
+  analysis reg-dh-binding LIBS_REG analysis_reg_dh_binding.pv "
+    SanityBindingReachable=false SanityVersionReachable=false
+    BindingAgreement=true NoPQKeySwap=true NoDowngrade=true VersionEnforced=true"
   analysis session-dh-passive LIBS_REG sanity_session_passive.pv "
     SanityInitSessDHReachable=false SanityRespSessDHReachable=false"
   analysis session-sig-passive LIBS_REG sanity_session_sig_passive.pv "
