@@ -154,6 +154,70 @@ pub trait Select {
     fn select(&mut self, other: &Self, selector: U8);
 }
 
+/// Best effort constant time check for whether all values are zero.
+pub trait IsAllZero {
+    /// Return `U8(1)` if every element of `self` is zero, and `U8(0)` otherwise.
+    ///
+    /// Returns `U8(1)` for an empty slice. The result remains classified as [`U8`] so it can be
+    /// passed directly into [`Select::select`] or [`Swap::cswap`], or explicitly declassified by
+    /// the caller when branching on the result is safe.
+    fn is_all_zero(&self) -> U8;
+}
+
+/// Return `U8(1)` if `acc == 0`, and `U8(0)` otherwise, in constant time.
+// Don't inline this to avoid that the compiler optimizes this out.
+#[inline(never)]
+fn ct_is_all_zero_u32(acc: U32) -> U8 {
+    let acc = core::hint::black_box(acc);
+    let is_non_zero = (acc | acc.wrapping_neg()) >> 31;
+    let is_non_zero = core::hint::black_box(is_non_zero);
+    (U32(1) ^ is_non_zero).as_u8()
+}
+
+/// Return `U8(1)` if `acc == 0`, and `U8(0)` otherwise, in constant time.
+// Don't inline this to avoid that the compiler optimizes this out.
+#[inline(never)]
+fn ct_is_all_zero_u64(acc: U64) -> U8 {
+    let acc = core::hint::black_box(acc);
+    let is_non_zero = (acc | acc.wrapping_neg()) >> 63;
+    let is_non_zero = core::hint::black_box(is_non_zero);
+    (U64(1) ^ is_non_zero).as_u8()
+}
+
+/// This macro implements `IsAllZero` for public integer slice
+/// `[$ty]` and its secret version `[$secret_ty]`.
+macro_rules! impl_is_all_zero {
+    ($ty:ty, $secret_ty:ident, $check_fn:ident, $cast:path) => {
+        impl IsAllZero for [$ty] {
+            #[inline]
+            fn is_all_zero(&self) -> U8 {
+                let mut acc = $secret_ty(0);
+                for i in 0..self.len() {
+                    acc = core::hint::black_box(acc | self[i]);
+                }
+                $check_fn($cast(acc))
+            }
+        }
+
+        #[cfg(feature = "check-secret-independence")]
+        impl IsAllZero for [$secret_ty] {
+            #[inline]
+            fn is_all_zero(&self) -> U8 {
+                let mut acc = $secret_ty(0);
+                for i in 0..self.len() {
+                    acc = core::hint::black_box(acc | self[i]);
+                }
+                $check_fn($cast(acc))
+            }
+        }
+    };
+}
+
+impl_is_all_zero!(u8, U8, ct_is_all_zero_u32, CastOps::as_u32);
+impl_is_all_zero!(u16, U16, ct_is_all_zero_u32, CastOps::as_u32);
+impl_is_all_zero!(u32, U32, ct_is_all_zero_u32, CastOps::as_u32);
+impl_is_all_zero!(u64, U64, ct_is_all_zero_u64, CastOps::as_u64);
+
 #[cfg(any(hax, not(target_arch = "aarch64")))]
 mod portable {
     use super::{Select, Swap};
@@ -662,5 +726,118 @@ mod swap {
             secret_test!(u32, rng);
             secret_test!(u64, rng);
         }
+    }
+}
+
+#[cfg(test)]
+mod is_all_zero {
+    extern crate std;
+
+    use rand::{rng, Fill, Rng, RngExt};
+
+    use super::*;
+
+    macro_rules! test_single_bits {
+        ($ty:ty, $bits:expr) => {{
+            let empty: &[$ty] = &[];
+            assert_eq!(empty.is_all_zero().declassify(), 1);
+
+            let zeros = [0 as $ty; 56];
+            assert_eq!(zeros.is_all_zero().declassify(), 1);
+
+            for pos in [0usize, 1, 27, 55] {
+                for bit in 0..$bits {
+                    let mut buf = [0 as $ty; 56];
+                    buf[pos] = (1 as $ty) << bit;
+                    assert_eq!(
+                        buf.is_all_zero().declassify(),
+                        0,
+                        "failed for pos={pos}, bit={bit}"
+                    );
+                }
+                let mut high_and_low = [0 as $ty; 56];
+                high_and_low[pos] = ((1 as $ty) << ($bits - 1)) | 1;
+                assert_eq!(high_and_low.is_all_zero().declassify(), 0);
+
+                let mut max_buf = [0 as $ty; 56];
+                max_buf[pos] = <$ty>::MAX;
+                assert_eq!(max_buf.is_all_zero().declassify(), 0);
+            }
+        }};
+    }
+
+    #[test]
+    fn edge_cases() {
+        test_single_bits!(u8, 8);
+        test_single_bits!(u16, 16);
+        test_single_bits!(u32, 32);
+        test_single_bits!(u64, 64);
+    }
+
+    fn test_random<T: Default + Copy + PartialEq + Fill>(rng: &mut impl Rng)
+    where
+        [T]: IsAllZero,
+    {
+        let mut buf = [T::default(); 64];
+        if rng.random::<u8>() & 1 == 1 {
+            rng.fill(&mut buf);
+        }
+        let expected = u8::from(buf.iter().all(|&x| x == T::default()));
+        assert_eq!(buf.is_all_zero().declassify(), expected);
+    }
+
+    #[test]
+    fn correctness() {
+        let mut rng = rng();
+        for _ in 0..1_000 {
+            test_random::<u8>(&mut rng);
+            test_random::<u16>(&mut rng);
+            test_random::<u32>(&mut rng);
+            test_random::<u64>(&mut rng);
+        }
+    }
+
+    #[test]
+    fn composes_with_select() {
+        let zeros = [0u8; 32].classify();
+        let nonzero = [0u8, 0, 0, 1, 0, 0, 0, 0].classify();
+        let fallback = [0xAAu8; 4];
+
+        let mut out_zero = [0x11u8; 4];
+        out_zero.select(&fallback, zeros.is_all_zero());
+        assert_eq!(out_zero, fallback);
+
+        let mut out_nonzero = [0x11u8; 4];
+        out_nonzero.select(&fallback, nonzero.is_all_zero());
+        assert_eq!(out_nonzero, [0x11u8; 4]);
+    }
+
+    #[test]
+    #[cfg(feature = "check-secret-independence")]
+    fn correctness_secret() {
+        macro_rules! secret_edge_test {
+            ($ty:ty, $bits:expr) => {{
+                let empty: &[$ty] = &[];
+                assert_eq!(empty.classify_ref().is_all_zero().declassify(), 1);
+
+                let zeros = [0 as $ty; 56].classify();
+                assert_eq!(zeros.is_all_zero().declassify(), 1);
+
+                for bit in [0, 1, $bits / 2, $bits - 1] {
+                    let mut buf = [0 as $ty; 56];
+                    buf[bit % 56] = (1 as $ty) << bit;
+                    let secret_buf = buf.classify();
+                    assert_eq!(secret_buf.is_all_zero().declassify(), 0);
+                }
+                let mut edge = [0 as $ty; 8];
+                edge[7] = ((1 as $ty) << ($bits - 1)) | 1;
+                assert_eq!(edge.classify().is_all_zero().declassify(), 0);
+            }};
+        }
+
+        secret_edge_test!(u8, 8);
+        secret_edge_test!(u16, 16);
+        secret_edge_test!(u32, 32);
+        secret_edge_test!(u64, 64);
     }
 }
