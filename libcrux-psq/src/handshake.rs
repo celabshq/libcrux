@@ -35,6 +35,34 @@ pub enum HandshakeError {
     InsufficientRandomness,
 }
 
+impl core::fmt::Display for HandshakeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Serialize(error) => write!(f, "serialization failed: {error}"),
+            Self::Deserialize(error) => write!(f, "deserialization failed: {error}"),
+            Self::CryptoError => f.write_str("cryptographic operation failed"),
+            Self::InitiatorState => f.write_str("invalid initiator state"),
+            Self::ResponderState => f.write_str("invalid responder state"),
+            Self::TransportState => f.write_str("invalid transport state"),
+            Self::OutputBufferShort => f.write_str("output buffer too short"),
+            Self::PayloadTooLong => f.write_str("payload too long"),
+            Self::ChannelError => f.write_str("channel error"),
+            Self::UnsupportedCiphersuite => f.write_str("unsupported ciphersuite"),
+            Self::RateLimit => f.write_str("rate limit exceeded"),
+            Self::Storage => f.write_str("storage error"),
+            Self::OtherError => f.write_str("unspecified handshake error"),
+            Self::IdentifierMismatch => f.write_str("identifier mismatch"),
+            Self::InvalidMessage => f.write_str("invalid handshake message"),
+            Self::InvalidDHSecret => f.write_str("invalid Diffie-Hellman shared secret"),
+            Self::InsufficientRandomness => {
+                f.write_str("the random number generator did not provide enough randomness")
+            }
+        }
+    }
+}
+
+impl core::error::Error for HandshakeError {}
+
 impl From<libcrux_ed25519::Error> for HandshakeError {
     fn from(_value: libcrux_ed25519::Error) -> Self {
         Self::CryptoError
