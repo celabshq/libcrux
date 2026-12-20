@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.10] (Unreleased)
+
+### Changed
+
+- (hpke-rs) [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Enabling `std`,
+  `serialization` or `hazmat` no longer adds the provider crates to a consumer's
+  `Cargo.lock`. `std` no longer enables `std` in the providers; `experimental` now
+  enables `rustcrypto`; `libcrux-rustcrypto-p-curves` and
+  `draft-connolly-cfrg-hpke-mlkem` now enable `libcrux-no-sys-rng`.
+
 ## [0.0.9] (2026-12-17)
 
 ### Changed
