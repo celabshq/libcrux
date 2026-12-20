@@ -36,11 +36,12 @@ features = [
 
 [features]
 default = []
-std = [
-    "hpke-rs-crypto/std",
-    "hpke-rs-rust-crypto?/std",
-    "hpke-rs-libcrux?/std",
-]
+# The features below name the provider dependencies only in ways that enable them
+# (`dep:…` or `provider/feature`), never as weak `provider?/feature` entries: Cargo
+# writes an optional dependency into a consumer's `Cargo.lock` as soon as an enabled
+# feature mentions it weakly, even when the dependency is never built. To build a
+# provider with `std`, enable that provider's own `std` feature.
+std = ["hpke-rs-crypto/std"]
 serialization = ["serde", "tls_codec", "tls_codec/serde", "std"]
 hazmat = []
 rustcrypto = ["dep:hpke-rs-rust-crypto"]
@@ -52,9 +53,15 @@ libcrux = ["libcrux-no-sys-rng", "hpke-rs-libcrux/sys-rng"]
 # backend). Construct the PRNG explicitly (`HpkeLibcruxPrng::from_seed`, or any
 # `TryCryptoRng`) and pass it to `Hpke::new_with_rng`.
 libcrux-no-sys-rng = ["dep:hpke-rs-libcrux"]
-libcrux-rustcrypto-p-curves = ["hpke-rs-libcrux?/rustcrypto-p-curves"]
-experimental = ["hpke-rs-rust-crypto?/experimental"]
-draft-connolly-cfrg-hpke-mlkem = ["hpke-rs-libcrux?/draft-connolly-cfrg-hpke-mlkem"]
+libcrux-rustcrypto-p-curves = [
+    "libcrux-no-sys-rng",
+    "hpke-rs-libcrux/rustcrypto-p-curves",
+]
+experimental = ["rustcrypto", "hpke-rs-rust-crypto/experimental"]
+draft-connolly-cfrg-hpke-mlkem = [
+    "libcrux-no-sys-rng",
+    "hpke-rs-libcrux/draft-connolly-cfrg-hpke-mlkem",
+]
 draft-ietf-hpke-pq = [
     "libcrux-no-sys-rng",
     "hpke-rs-libcrux/draft-ietf-hpke-pq"
