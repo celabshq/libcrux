@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.10] (Unreleased)
+
+### Added
+
+- (libcrux-secrets) [#1716](https://github.com/celabshq/libcrux/pull/1716): `IsAllZero` trait for a best-effort constant-time check whether all values in an integer slice are zero.
+
 ## [0.0.9] (2026-12-17)
 
 ### Changed
