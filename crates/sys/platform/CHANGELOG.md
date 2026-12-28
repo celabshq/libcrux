@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- [#XXXX](https://github.com/celabshq/libcrux/pull/XXXX): Detect AES, PMULL and SHA-2 on
+- [#1718](https://github.com/celabshq/libcrux/pull/1718): Detect AES, PMULL and SHA-2 on
   AArch64 Android and on all Apple platforms, not only on Linux and macOS. Until now they were
   reported as missing on these systems, so `libcrux-aes` took its portable path there.
 
