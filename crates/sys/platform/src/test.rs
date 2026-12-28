@@ -77,3 +77,17 @@ fn cpuid() {
     let elapsed = now.elapsed();
     eprintln!("std after: {elapsed:.2?}");
 }
+
+/// A build whose target enables a feature runs only where it is present, so
+/// the detection must report it.
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn target_features_are_detected() {
+    if cfg!(target_feature = "aes") {
+        assert!(aes_ni_support());
+        assert!(pmull_support());
+    }
+    if cfg!(target_feature = "sha2") {
+        assert!(sha256_support());
+    }
+}

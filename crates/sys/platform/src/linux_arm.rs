@@ -1,4 +1,4 @@
-//! Obtain particular CPU features for AArch64 on Linux
+//! Obtain particular CPU features for AArch64 on Linux and Android
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use libc::{getauxval, AT_HWCAP, HWCAP_AES, HWCAP_PMULL, HWCAP_SHA2};

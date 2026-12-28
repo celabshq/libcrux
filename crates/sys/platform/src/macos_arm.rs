@@ -1,4 +1,4 @@
-//! Obtain particular CPU features for AArch64 on macOS
+//! Obtain particular CPU features for AArch64 on Apple platforms
 
 // See revision history for this file for how to check features on macOS.
 // (For now, all features we're interested in are unconditionally available.)

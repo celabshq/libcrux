@@ -12,9 +12,13 @@ extern crate std;
 #[cfg(all(any(target_arch = "x86", target_arch = "x86_64"), not(hax)))]
 mod x86;
 
-#[cfg(all(target_arch = "aarch64", target_os = "linux", not(hax)))]
+#[cfg(all(
+    target_arch = "aarch64",
+    any(target_os = "linux", target_os = "android"),
+    not(hax)
+))]
 mod linux_arm;
-#[cfg(all(target_arch = "aarch64", target_os = "macos", not(hax)))]
+#[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(hax)))]
 mod macos_arm;
 
 #[cfg(test)]
@@ -103,7 +107,7 @@ mod platform {
 
     /// Check whether p(cl)mull is supported
     pub fn pmull_support() -> bool {
-        #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
         {
             use crate::macos_arm::*;
             pmull()
@@ -114,14 +118,20 @@ mod platform {
             cpu_id::supported(Feature::pclmulqdq)
         }
 
-        #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+        #[cfg(all(
+            target_arch = "aarch64",
+            any(target_os = "linux", target_os = "android")
+        ))]
         {
             use crate::linux_arm::*;
             pmull()
         }
 
         #[cfg(not(any(
-            all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos")),
+            all(
+                target_arch = "aarch64",
+                any(target_os = "linux", target_os = "android", target_vendor = "apple")
+            ),
             target_arch = "x86",
             target_arch = "x86_64"
         )))]
@@ -146,13 +156,16 @@ mod platform {
 
     /// Check whether AES is supported
     pub fn aes_ni_support() -> bool {
-        #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
         {
             use crate::macos_arm::*;
             aes()
         }
 
-        #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+        #[cfg(all(
+            target_arch = "aarch64",
+            any(target_os = "linux", target_os = "android")
+        ))]
         {
             use crate::linux_arm::*;
             aes()
@@ -168,7 +181,10 @@ mod platform {
         }
 
         #[cfg(not(any(
-            all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos")),
+            all(
+                target_arch = "aarch64",
+                any(target_os = "linux", target_os = "android", target_vendor = "apple")
+            ),
             target_arch = "x86",
             target_arch = "x86_64"
         )))]
@@ -179,13 +195,16 @@ mod platform {
 
     /// Check whether SHA256 is supported
     pub fn sha256_support() -> bool {
-        #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+        #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
         {
             use crate::macos_arm::*;
             sha256()
         }
 
-        #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+        #[cfg(all(
+            target_arch = "aarch64",
+            any(target_os = "linux", target_os = "android")
+        ))]
         {
             use crate::linux_arm::*;
             sha256()
@@ -197,7 +216,10 @@ mod platform {
         }
 
         #[cfg(not(any(
-            all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos")),
+            all(
+                target_arch = "aarch64",
+                any(target_os = "linux", target_os = "android", target_vendor = "apple")
+            ),
             target_arch = "x86",
             target_arch = "x86_64"
         )))]
