@@ -6,6 +6,8 @@ use libcrux_p256::{
     ecdsa_verif_p256_sha512, uncompressed_to_raw, validate_private_key, validate_public_key,
 };
 
+use libcrux_secrets::Zeroize;
+
 use super::Error;
 use crate::DigestAlgorithm;
 
@@ -25,7 +27,15 @@ pub struct Signature {
 }
 
 /// An ECDSA P-256 nonce
+///
+/// The nonce is wiped when it is dropped.
 pub struct Nonce([u8; 32]);
+
+impl Drop for Nonce {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 /// An ECDSA P-256 private key
 pub struct PrivateKey([u8; 32]);
@@ -262,14 +272,20 @@ pub mod rand {
     /// Use [`Nonce::random`] or [`PrivateKey::random`] to generate a nonce or
     /// a private key instead.
     pub fn random_scalar(rng: &mut impl TryCryptoRng) -> Result<[u8; 32], Error> {
-        let mut value = [0u8; 32];
+        random_nonce(rng).map(|nonce| nonce.0)
+    }
+
+    /// Sample a valid scalar into a [`Nonce`], so that rejected candidates
+    /// are wiped when it is dropped.
+    fn random_nonce(rng: &mut impl TryCryptoRng) -> Result<Nonce, Error> {
+        let mut nonce = Nonce([0u8; 32]);
         for _ in 0..RAND_LIMIT {
-            rng.try_fill_bytes(&mut value)
+            rng.try_fill_bytes(&mut nonce.0)
                 .map_err(|_| Error::RandError)?;
 
             // Make sure it's a valid nonce.
-            if validate_scalar_slice(&value).is_ok() {
-                return Ok(value);
+            if validate_scalar_(&nonce.0).is_ok() {
+                return Ok(nonce);
             }
         }
         Err(Error::RandError)
@@ -278,14 +294,15 @@ pub mod rand {
     impl Nonce {
         /// Generate a random nonce for ECDSA.
         pub fn random(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
-            random_scalar(rng).map(|s| Self(s))
+            random_nonce(rng)
         }
     }
 
     impl PrivateKey {
         /// Generate a random [`PrivateKey`] for ECDSA.
         pub fn random(rng: &mut impl TryCryptoRng) -> Result<Self, Error> {
-            random_scalar(rng).map(|s| Self(s))
+            let scalar = random_nonce(rng)?;
+            Ok(PrivateKey(scalar.0))
         }
     }
 
@@ -305,7 +322,7 @@ pub mod rand {
         private_key: &PrivateKey,
         rng: &mut impl TryCryptoRng,
     ) -> Result<Signature, Error> {
-        let nonce = Nonce(random_scalar(rng)?);
+        let nonce = Nonce::random(rng)?;
 
         super::_sign(hash, payload, private_key, &nonce)
     }
@@ -422,5 +439,62 @@ pub fn verify(
         Ok(())
     } else {
         Err(Error::InvalidSignature)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nonce_has_drop_glue() {
+        // The crate enforces `#![forbid(unsafe_code)]`, so post-drop raw memory
+        // cannot be read directly here; verify that `Nonce` carries custom drop glue
+        // (unlike bare `[u8; 32]`) and exercises `Drop` cleanly.
+        assert!(core::mem::needs_drop::<Nonce>());
+        assert!(!core::mem::needs_drop::<[u8; 32]>());
+        let nonce = Nonce([0x42u8; 32]);
+        drop(nonce);
+    }
+
+    #[cfg(feature = "rand")]
+    #[test]
+    fn random_nonce_retries_rejected_candidate() {
+        use ::rand::{TryCryptoRng, TryRng};
+
+        struct ScriptedRng {
+            step: usize,
+        }
+
+        impl TryCryptoRng for ScriptedRng {}
+
+        impl TryRng for ScriptedRng {
+            type Error = core::convert::Infallible;
+
+            fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+                Ok(0)
+            }
+
+            fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+                Ok(0)
+            }
+
+            fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+                self.step += 1;
+                if self.step == 1 {
+                    // Invalid scalar (all zero), must be rejected and resampled.
+                    dest.fill(0x00);
+                } else {
+                    // Valid non-zero scalar < n.
+                    dest.fill(0x11);
+                }
+                Ok(())
+            }
+        }
+
+        let mut rng = ScriptedRng { step: 0 };
+        let nonce = Nonce::random(&mut rng).unwrap();
+        assert_eq!(rng.step, 2);
+        assert_eq!(nonce.0, [0x11u8; 32]);
     }
 }
