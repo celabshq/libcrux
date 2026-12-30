@@ -25,6 +25,7 @@ libcrux-p256.workspace = true
 libcrux-traits.workspace = true
 
 rand = { version = "0.10", default-features = false }
+zeroize = { version = "1.8", default-features = false }
 tls_codec = { workspace = true, optional = true }
 
 [features]
