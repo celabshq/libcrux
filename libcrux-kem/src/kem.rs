@@ -50,6 +50,7 @@ use libcrux_sha3 as sha3;
 use rand::TryCryptoRng;
 #[cfg(feature = "codec")]
 use tls_codec::{TlsDeserialize, TlsSerialize, TlsSize};
+use zeroize::Zeroizing;
 
 #[cfg(feature = "codec")]
 extern crate std;
@@ -367,11 +368,11 @@ impl Ct {
 
                 let (kp_m, pk_x, sk_x) = xwing::expand_decap_key(seed)?;
 
-                let ss_m = mlkem768::decapsulate(kp_m.private_key(), ct_m);
+                let ss_m = Zeroizing::new(mlkem768::decapsulate(kp_m.private_key(), ct_m));
                 let ss_x = x25519_derive(ct_x, &sk_x)?;
 
                 Ok(Ss::XWingKemDraft06(xwing::combiner(
-                    &ss_m,
+                    ss_m.as_ref(),
                     ss_x.as_ref(),
                     ct_x.as_ref(),
                     pk_x.as_ref(),
@@ -514,14 +515,15 @@ impl PublicKey {
             }
 
             PublicKey::XWingKemDraft06(XWingKemDraft06PublicKey { pk_m, pk_x }) => {
-                let seed = mlkem_rand(rng)?;
-                let (ct_m, ss_m) = mlkem768::encapsulate(pk_m, seed);
+                let seed = Zeroizing::new(mlkem_rand(rng)?);
+                let (ct_m, ss_m) = mlkem768::encapsulate(pk_m, *seed);
+                let ss_m = Zeroizing::new(ss_m);
                 let (ek_x, ct_x) = libcrux_ecdh::x25519_key_gen(rng)?;
                 let ss_x = x25519_derive(pk_x, &ek_x)?;
 
                 Ok((
                     Ss::XWingKemDraft06(xwing::combiner(
-                        &ss_m,
+                        ss_m.as_ref(),
                         ss_x.as_ref(),
                         ct_x.as_ref(),
                         pk_x.as_ref(),
@@ -594,8 +596,10 @@ impl PublicKey {
             PublicKey::XWingKemDraft06(XWingKemDraft06PublicKey { pk_m, pk_x }) => {
                 let seed: &[u8; 64] = seed.try_into().map_err(|_| Error::KeyGen)?;
                 let (mlkem_seed, x25519_seed) = seed.split_at(32);
-                let (ct_m, ss_m) =
-                    mlkem768::encapsulate(pk_m, mlkem_seed.try_into().map_err(|_| Error::KeyGen)?);
+                let mlkem_seed =
+                    Zeroizing::new(<[u8; 32]>::try_from(mlkem_seed).map_err(|_| Error::KeyGen)?);
+                let (ct_m, ss_m) = mlkem768::encapsulate(pk_m, *mlkem_seed);
+                let ss_m = Zeroizing::new(ss_m);
 
                 let ek_x = X25519PrivateKey::try_from(x25519_seed)?; // clamps
                 let ct_x = x25519_secret_to_public(&ek_x)?;
@@ -604,7 +608,7 @@ impl PublicKey {
 
                 Ok((
                     Ss::XWingKemDraft06(xwing::combiner(
-                        &ss_m,
+                        ss_m.as_ref(),
                         ss_x.as_ref(),
                         ct_x.as_ref(),
                         pk_x.as_ref(),
@@ -969,8 +973,8 @@ mod xwing {
             dk: &mut [u8; DK_LEN],
             rand: &[u8; RAND_KEYGEN_LEN],
         ) -> Result<(), libcrux_traits::kem::owned::KeyGenError> {
-            let expanded: [u8; MLKEM768_RAND_KEYGEN_LEN + X25519_RAND_KEYGEN_LEN] =
-                libcrux_sha3::shake256(rand);
+            let expanded: Zeroizing<[u8; MLKEM768_RAND_KEYGEN_LEN + X25519_RAND_KEYGEN_LEN]> =
+                Zeroizing::new(libcrux_sha3::shake256(rand));
 
             let (rand_m, rand_x) = expanded.split_at(MLKEM768_RAND_KEYGEN_LEN);
             let rand_m: &[u8; MLKEM768_RAND_KEYGEN_LEN] = rand_m.try_into().unwrap();
@@ -1008,7 +1012,8 @@ mod xwing {
             let ct_m: &mut [u8; MLKEM768_CT_LEN] = ct_m.try_into().unwrap();
             let ct_x: &mut [u8; X25519_CT_LEN] = ct_x.try_into().unwrap();
 
-            let mut hash_buffer = [0u8; 32 + 32 + X25519_CT_LEN + X25519_EK_LEN + 6];
+            let mut hash_buffer =
+                Zeroizing::new([0u8; 32 + 32 + X25519_CT_LEN + X25519_EK_LEN + 6]);
             hash_buffer[96..128].copy_from_slice(ek_x);
             hash_buffer[128..134].copy_from_slice(&[0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]);
 
@@ -1018,7 +1023,7 @@ mod xwing {
             let ss_x: &mut [u8; 32] = (&mut hash_buffer[32..64]).try_into().unwrap();
             X25519::encaps(ct_x, ss_x, ek_x, rand_x)?;
             hash_buffer[64..96].copy_from_slice(ct_x);
-            sha3::sha256_ema(ss, &hash_buffer);
+            sha3::sha256_ema(ss, hash_buffer.as_slice());
 
             Ok(())
         }
@@ -1039,7 +1044,8 @@ mod xwing {
             let mut ek_x = [0u8; X25519_EK_LEN];
             libcrux_curve25519::secret_to_public(&mut ek_x, dk_x);
 
-            let mut hash_buffer = [0u8; 32 + 32 + X25519_CT_LEN + X25519_EK_LEN + 6];
+            let mut hash_buffer =
+                Zeroizing::new([0u8; 32 + 32 + X25519_CT_LEN + X25519_EK_LEN + 6]);
             hash_buffer[64..96].copy_from_slice(ct_x);
             hash_buffer[96..128].copy_from_slice(&ek_x);
             hash_buffer[128..134].copy_from_slice(&[0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]);
@@ -1049,7 +1055,7 @@ mod xwing {
 
             let ss_x: &mut [u8; 32] = (&mut hash_buffer[32..64]).try_into().unwrap();
             X25519::decaps(ss_x, ct_x, dk_x)?;
-            sha3::sha256_ema(ss, &hash_buffer);
+            sha3::sha256_ema(ss, hash_buffer.as_slice());
 
             Ok(())
         }
@@ -1066,12 +1072,13 @@ mod xwing {
     pub(super) fn expand_decap_key(
         seed: &[u8; 32],
     ) -> Result<(MlKemKeyPair<2400, 1184>, X25519PublicKey, X25519PrivateKey), Error> {
-        let expanded: [u8; 96] = libcrux_sha3::shake256(seed);
-        let kp_m =
-            mlkem768::generate_key_pair(expanded[..64].try_into().map_err(|_| Error::KeyGen)?);
-        let mut sk_x = [0u8; 32];
-        sk_x.copy_from_slice(&expanded[64..]);
-        let sk_x = X25519PrivateKey::from(&sk_x); // clamps
+        let expanded: Zeroizing<[u8; 96]> = Zeroizing::new(libcrux_sha3::shake256(seed));
+        let mlkem_seed: Zeroizing<[u8; 64]> =
+            Zeroizing::new(expanded[..64].try_into().map_err(|_| Error::KeyGen)?);
+        let kp_m = mlkem768::generate_key_pair(*mlkem_seed);
+        let mut sk_x_bytes = Zeroizing::new([0u8; 32]);
+        sk_x_bytes.copy_from_slice(&expanded[64..]);
+        let sk_x = X25519PrivateKey::from(&*sk_x_bytes); // clamps
         let pk_x = x25519_secret_to_public(&sk_x)?;
         Ok((kp_m, pk_x, sk_x))
     }
@@ -1086,14 +1093,21 @@ mod xwing {
         // \./
         // /^\
         // 5c2e2f2f5e5c
-        let mut input = ss_m.to_vec();
-        input.extend_from_slice(ss_x);
-        input.extend_from_slice(ct_x);
-        input.extend_from_slice(pk_x);
-        input.extend_from_slice(&[0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]);
-        XWingSharedSecret {
-            value: sha3::sha256(&input),
-        }
+        debug_assert_eq!(ss_m.len(), 32);
+        debug_assert_eq!(ss_x.len(), 32);
+        debug_assert_eq!(ct_x.len(), X25519_CT_LEN);
+        debug_assert_eq!(pk_x.len(), X25519_EK_LEN);
+
+        let mut input = Zeroizing::new([0u8; 32 + 32 + X25519_CT_LEN + X25519_EK_LEN + 6]);
+        input[0..32].copy_from_slice(ss_m);
+        input[32..64].copy_from_slice(ss_x);
+        input[64..96].copy_from_slice(ct_x);
+        input[96..128].copy_from_slice(pk_x);
+        input[128..134].copy_from_slice(&[0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]);
+
+        let mut value = [0u8; 32];
+        sha3::sha256_ema(&mut value, input.as_slice());
+        XWingSharedSecret { value }
     }
 
     impl<'a> TryFrom<&'a [u8]> for XWingSharedSecret {
@@ -1136,5 +1150,55 @@ impl TryInto<libcrux_ecdh::X25519PrivateKey> for PrivateKey {
         } else {
             Err(libcrux_ecdh::Error::InvalidPoint)
         }
+    }
+}
+
+#[cfg(test)]
+mod xwing_zeroize_tests {
+    use super::*;
+    use libcrux_traits::kem::arrayref::Kem;
+
+    #[test]
+    fn xwing_combiner_matches_reference_sha3_256() {
+        let ss_m = [0x11u8; 32];
+        let ss_x = [0x22u8; 32];
+        let ct_x = [0x33u8; 32];
+        let pk_x = [0x44u8; 32];
+
+        let mut expected_in = [0u8; 134];
+        expected_in[0..32].copy_from_slice(&ss_m);
+        expected_in[32..64].copy_from_slice(&ss_x);
+        expected_in[64..96].copy_from_slice(&ct_x);
+        expected_in[96..128].copy_from_slice(&pk_x);
+        expected_in[128..134].copy_from_slice(&[0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]);
+
+        let got = xwing::combiner(&ss_m, &ss_x, &ct_x, &pk_x);
+        assert_eq!(got.value, sha3::sha256(&expected_in));
+    }
+
+    #[test]
+    fn xwing_enum_and_trait_roundtrip_parity() {
+        let key_seed = [0x42u8; 32];
+        let enc_seed = [0x24u8; 64];
+
+        let (sk, pk) = key_gen_derand(Algorithm::XWingKemDraft06, &key_seed).unwrap();
+        let (ss_enc, ct) = pk.encapsulate_derand(&enc_seed).unwrap();
+        let ss_dec = ct.decapsulate(&sk).unwrap();
+        assert_eq!(ss_enc.encode(), ss_dec.encode());
+
+        let mut ek_t = [0u8; 1216];
+        let mut dk_t = [0u8; 2432];
+        xwing::XWing::keygen(&mut ek_t, &mut dk_t, &key_seed).unwrap();
+        assert_eq!(pk.encode().as_slice(), ek_t.as_slice());
+
+        let mut ct_t = [0u8; 1120];
+        let mut ss_t = [0u8; 32];
+        xwing::XWing::encaps(&mut ct_t, &mut ss_t, &ek_t, &enc_seed).unwrap();
+        assert_eq!(ct.encode().as_slice(), ct_t.as_slice());
+        assert_eq!(ss_enc.encode().as_slice(), ss_t.as_slice());
+
+        let mut ss_dec_t = [0u8; 32];
+        xwing::XWing::decaps(&mut ss_dec_t, &ct_t, &dk_t).unwrap();
+        assert_eq!(ss_t, ss_dec_t);
     }
 }
