@@ -17,16 +17,14 @@
 //! transformation to the point at infinity.
 
 use crate::{
-    constants::{
-        FP_NUM_BYTES, FP_NUM_LIMBS, FP_ONE, FP_ZERO, NIST_P384_B, NIST_P384_GX, NIST_P384_GY,
-    },
+    constants::{FP_NUM_BYTES, FP_ONE, FP_ZERO, NIST_P384_B, NIST_P384_GX, NIST_P384_GY},
     field::Fp,
 };
 
 pub(crate) mod affine;
 
 use affine::AffinePoint;
-use libcrux_secrets::Zeroize;
+use libcrux_secrets::{Classify, Swap, Zeroize, U8};
 
 /// A point on P-384 in projective coordinates.
 #[derive(Clone, Copy)]
@@ -43,6 +41,15 @@ impl Zeroize for ProjectivePoint {
         self.x.zeroize();
         self.y.zeroize();
         self.z.zeroize();
+    }
+}
+
+impl Swap for ProjectivePoint {
+    #[inline]
+    fn cswap(&mut self, other: &mut Self, selector: U8) {
+        self.x.cswap(&mut other.x, selector);
+        self.y.cswap(&mut other.y, selector);
+        self.z.cswap(&mut other.z, selector);
     }
 }
 
@@ -249,20 +256,20 @@ impl ProjectivePoint {
     pub(crate) fn scalar_mul(&self, scalar: &[u8; FP_NUM_BYTES]) -> Self {
         let mut r0 = Self::identity();
         let mut r1 = *self;
-        let mut swap: u64 = 0;
+        let mut swap: u8 = 0;
 
         for byte in scalar {
             for i in (0..8).rev() {
-                let bit = ((byte >> i) & 1) as u64;
+                let bit = (byte >> i) & 1;
                 swap ^= bit;
-                cswap(swap, &mut r0, &mut r1);
+                r0.cswap(&mut r1, swap.classify());
                 swap = bit;
                 r1 = r0.add(&r1);
                 r0 = r0.double();
             }
         }
 
-        cswap(swap, &mut r0, &mut r1);
+        r0.cswap(&mut r1, swap.classify());
         r1.zeroize();
         r0
     }
@@ -311,28 +318,58 @@ impl From<AffinePoint> for ProjectivePoint {
         }
     }
 }
-/// Constant-time conditional swap: if `swap` is 1, exchanges `a` and `b` in
-/// place (branch-free, via limb-wise XOR-mask) with no data-dependent memory
-/// access pattern beyond what's inherent to touching both points every call.
-#[inline]
-fn cswap(swap: u64, a: &mut ProjectivePoint, b: &mut ProjectivePoint) {
-    let mask = 0u64.wrapping_sub(swap); // swap in {0,1} -> mask is all-0s or all-1s
-    for i in 0..FP_NUM_LIMBS {
-        let t = mask & (a.x.0[i] ^ b.x.0[i]);
-        a.x.0[i] ^= t;
-        b.x.0[i] ^= t;
-        let t = mask & (a.y.0[i] ^ b.y.0[i]);
-        a.y.0[i] ^= t;
-        b.y.0[i] ^= t;
-        let t = mask & (a.z.0[i] ^ b.z.0[i]);
-        a.z.0[i] ^= t;
-        b.z.0[i] ^= t;
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projective_point_cswap() {
+        let id = ProjectivePoint::identity();
+        let g = ProjectivePoint::generator();
+        let two_g = g.double();
+
+        // Distinct non-identity points: selector 0, 1, and non-zero (0xff).
+        let mut a = g;
+        let mut b = two_g;
+        a.cswap(&mut b, 0u8.classify());
+        assert_eq!(a, g);
+        assert_eq!(b, two_g);
+
+        a.cswap(&mut b, 1u8.classify());
+        assert_eq!(a, two_g);
+        assert_eq!(b, g);
+
+        a.cswap(&mut b, 0xffu8.classify());
+        assert_eq!(a, g);
+        assert_eq!(b, two_g);
+
+        // Identity vs generator.
+        let mut x = id;
+        let mut y = g;
+        x.cswap(&mut y, 0u8.classify());
+        assert_eq!(x, id);
+        assert_eq!(y, g);
+
+        x.cswap(&mut y, 1u8.classify());
+        assert_eq!(x, g);
+        assert_eq!(y, id);
+
+        x.cswap(&mut y, 0xffu8.classify());
+        assert_eq!(x, id);
+        assert_eq!(y, g);
+
+        // Equal points remain unchanged for both 0 and non-zero selectors.
+        let mut p = g;
+        let mut q = g;
+        p.cswap(&mut q, 0u8.classify());
+        assert_eq!(p, g);
+        assert_eq!(q, g);
+
+        p.cswap(&mut q, 1u8.classify());
+        assert_eq!(p, g);
+        assert_eq!(q, g);
+    }
 
     #[test]
     fn annihilation() {

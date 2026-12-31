@@ -26,12 +26,19 @@ mod safegcd;
 mod safegcd_p384;
 pub(crate) mod safegcd_p384_order;
 
-use libcrux_secrets::Zeroize;
+use libcrux_secrets::{Swap, Zeroize, U8};
 
 impl Zeroize for Fp {
     #[inline]
     fn zeroize(&mut self) {
         self.0.zeroize();
+    }
+}
+
+impl Swap for Fp {
+    #[inline]
+    fn cswap(&mut self, other: &mut Self, selector: U8) {
+        self.0.cswap(&mut other.0, selector);
     }
 }
 
