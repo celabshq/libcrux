@@ -18,7 +18,7 @@ pub enum Error {
 /// concatenation of X||Y
 pub fn uncompressed_to_coordinates(point: &[u8]) -> Result<[u8; 64], Error> {
     let mut concat_point = [0u8; 64];
-    if point.len() >= 65 {
+    if point.len() == 65 {
         let ok = uncompressed_to_raw(point, &mut concat_point);
         if ok {
             Ok(concat_point)
@@ -34,7 +34,7 @@ pub fn uncompressed_to_coordinates(point: &[u8]) -> Result<[u8; 64], Error> {
 /// concatenation of `X` and `Y`.
 pub fn compressed_to_coordinates(point: &[u8]) -> Result<[u8; 64], Error> {
     let mut concat_point = [0u8; 64];
-    if point.len() >= 33 {
+    if point.len() == 33 {
         let ok = compressed_to_raw(point, &mut concat_point);
         if ok {
             Ok(concat_point)
